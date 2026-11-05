@@ -1,3 +1,4 @@
+import { DiscordAPIError } from "discord.js";
 import { describe, expect, it } from "vitest";
 import { inviteCommand } from "../src/discord/commands/invite";
 import { GATE } from "../src/story/prologue";
@@ -21,6 +22,47 @@ function inviteCall(
 }
 
 describe("/invite", () => {
+  it("with no user, speaks up in the chat itself with a link button to add the app", async () => {
+    const ctx = makeCtx();
+    const call = inviteCall("inviter", null);
+    (call as any).applicationId = "app123";
+    await inviteCommand.execute(call as never, ctx);
+
+    const payload = lastPayload(call.reply);
+    expect(payload.flags).toBeUndefined(); // public: the other person must see it
+    const button = payload.components[0].toJSON().components[0];
+    expect(button.url).toContain("client_id=app123");
+    expect(button.url).toContain("integration_type=1");
+    expect(payload.content).toContain("Add me to thine account");
+    expect(payload.content).toContain("User inviter");
+    expect(payload.allowedMentions).toEqual({ parse: [] });
+    expect(call.dm?.sent).toHaveLength(0); // nothing is DMed
+    expect(
+      ctx.log.entries.find((e) => e.type === "story_invite")?.data,
+    ).toMatchObject({ ok: true, mode: "chat" });
+  });
+
+  it("reports an unreachable player when opening the DM works but sending is refused (50007)", async () => {
+    const ctx = makeCtx();
+    const dm = dmChannel();
+    dm.send.mockRejectedValueOnce(
+      new DiscordAPIError(
+        { code: 50007, message: "Cannot send messages to this user" },
+        50007,
+        403,
+        "POST",
+        "",
+        {} as never,
+      ),
+    );
+    const call = inviteCall("inviter", "target", dm);
+    await inviteCommand.execute(call as never, ctx);
+
+    expect(lastPayload(call.reply).content).toContain("couldn't reach");
+    const log = ctx.log.entries.find((e) => e.type === "story_invite");
+    expect(log?.data).toMatchObject({ ok: false });
+  });
+
   it("DMs a new player the ready-gate and tells the inviter it reached out", async () => {
     const ctx = makeCtx();
     const dm = dmChannel();
@@ -81,7 +123,7 @@ describe("/invite", () => {
     const call = inviteCall("inviter", "target", null);
     await inviteCommand.execute(call as never, ctx);
 
-    expect(lastPayload(call.reply).content).toMatch(/closed|don't share/);
+    expect(lastPayload(call.reply).content).toMatch(/shares a server/);
     const log = ctx.log.entries.find((e) => e.type === "story_invite");
     expect(log?.data).toMatchObject({ ok: false });
   });

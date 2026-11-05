@@ -1315,6 +1315,7 @@ function applyActive(
     case "killingDeck":
     case "numbDeck":
     case "sunlitScatter":
+    case "starlitScatter":
     // Stella's EP push and Astral's hand discount are also no-ops on play; they resolve during the
     // owner's end-of-turn pass (applyEndOfTurnAbilities). Listed here to keep the switch exhaustive.
     case "stellaPush":
@@ -2484,6 +2485,41 @@ function applySunlitScatter(
 }
 
 /**
+ * Starlit (starlitScatter): at the owner's end of turn, destroys ALL cards in the owner's DECK
+ * (each feeds Stella via tallyDestroyed — like Moonlit's hand and Numb's deck; no onDestroy, since
+ * deck cards never go through destroyCard), sums their effective power, and spreads it RANDOMLY
+ * one point at a time across the owner's on-board cards (Starlit itself eligible; lanes L→R, cells
+ * top→bottom) plus the owner's hand. Empty deck → nothing, no event. No recipients → power lost.
+ */
+function applyStarlitScatter(
+  state: GameState,
+  starlit: CardInstance,
+  events: GameEvent[],
+  rng: Rng,
+): void {
+  const player = state.players[starlit.owner];
+  const deck = player.deck;
+  if (deck.length === 0) return;
+  const total = deck.reduce((n, e) => n + effectivePowerOf(e.def, e.bonus), 0);
+  for (const e of deck) tallyDestroyed(state, e.def, e.bonus); // deck destroys feed Stella
+  player.deck = [];
+  const recipients: CardInstance[] = [];
+  for (let lane = 0; lane < LANES; lane++)
+    for (let cell = 0; cell < CELLS; cell++) {
+      const c = state.lanes[lane][cell];
+      if (c && c.owner === starlit.owner) recipients.push(c);
+    }
+  recipients.push(...player.hand);
+  const spread = spreadPowerRandomly(recipients, total, rng);
+  events.push({
+    type: "ability",
+    seat: starlit.owner,
+    card: starlit.def,
+    text: `destroyed its deck and spread ${spread} power across your board and hand`,
+  });
+}
+
+/**
  * Flower (flowerBuff): a recurring passive — at the owner's end of turn, +1 permanent power to ONE
  * RANDOM friendly on-board card (Flower itself eligible). Empty (shouldn't happen; Flower qualifies) →
  * no-op.
@@ -2528,6 +2564,7 @@ type EndOfTurnKind =
   | "killingDeck"
   | "numbDeck"
   | "sunlitScatter"
+  | "starlitScatter"
   | "stellaPush"
   | "astralDiscount"
   | "slyLower"
@@ -2560,6 +2597,7 @@ function endOfTurnKindOf(def: CardDef): EndOfTurnKind | null {
       case "killingDeck":
       case "numbDeck":
       case "sunlitScatter":
+      case "starlitScatter":
       case "stellaPush":
       case "astralDiscount":
       case "slyLower":
@@ -2677,6 +2715,9 @@ function applyEndOfTurnAbilities(
         break;
       case "sunlitScatter":
         applySunlitScatter(state, card, events, rng);
+        break;
+      case "starlitScatter":
+        applyStarlitScatter(state, card, events, rng);
         break;
       case "stellaPush":
         applyStellaPush(state, card, events);

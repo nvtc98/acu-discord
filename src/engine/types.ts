@@ -59,6 +59,7 @@ export type ActiveEffect =
   | { kind: "killingDeck" } // Killing: end of turn, destroy a random card in the OPPONENT's deck (feeds Stella)
   | { kind: "numbDeck" } // Numb: end of turn, destroy a random card in the OWNER's OWN deck (feeds Stella)
   | { kind: "sunlitScatter" } // Sunlit: end of turn, destroy the owner's OTHER board cards and spread their power across the hand
+  | { kind: "starlitScatter" } // Starlit: end of turn, destroy ALL cards in the owner's deck and spread their power across the owner's board + hand
   // The two below also carry `timing: "active"` and are NO-OPS on play; they resolve during the
   // OWNER's end-of-turn pass (see applyEndOfTurnAbilities), like the actives above.
   | { kind: "slyLower" } // Sly: end of turn, pull The Eyes Privilege 10 toward the owner (self-cost: lowers the owner's own remaining HP; reaching the owner's 0 edge loses)

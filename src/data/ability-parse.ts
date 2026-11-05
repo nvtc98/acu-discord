@@ -83,6 +83,7 @@ const TOKENS: Record<string, TokenSpec> = {
   killingDeck: { timing: "active", kind: "killingDeck" },
   numbDeck: { timing: "active", kind: "numbDeck" },
   sunlitScatter: { timing: "active", kind: "sunlitScatter" },
+  starlitScatter: { timing: "active", kind: "starlitScatter" },
   flowerBuff: { timing: "endOfRound", kind: "flowerBuff" },
   dispersedSpread: { timing: "onDestroy", kind: "dispersedSpread" },
   ancientDiscount: { timing: "continuous", kind: "ancientDiscount" },

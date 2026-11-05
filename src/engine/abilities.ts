@@ -74,6 +74,8 @@ export function abilityText(ability: Ability | undefined): string {
         return "Active: Destroy a random card in your own deck.";
       case "sunlitScatter":
         return "Active: Destroy your other cards on the board and spread their total power randomly among the cards in your hand.";
+      case "starlitScatter":
+        return "Active: Destroy all cards in your deck and spread their total power randomly among your cards on the board and in your hand.";
       case "slyLower":
         return "Active: Pull The Eyes Privilege 10 toward you.";
       case "wiseHandPower":

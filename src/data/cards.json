@@ -1362,8 +1362,12 @@
   {
     "name": "Starlit Eyes",
     "rarity": "bargain",
-    "cost": 1,
-    "power": 3
+    "cost": 6,
+    "power": 4,
+    "ability": "starlitScatter",
+    "kind": "active",
+    "text": "Active: Destroy all cards in your deck and spread their total power randomly among your cards on the board and in your hand.",
+    "note": "Cuối lượt của chủ: hủy TOÀN BỘ thẻ trong DECK (có nuôi Stella, không kích onDestroy) và rải tổng power của chúng NGẪU NHIÊN cho các thẻ phe ta trên sân VÀ trên tay (mỗi lần +1 cho 1 thẻ ngẫu nhiên, có thể là chính Starlit). Deck trống thì không làm gì; không có thẻ nhận thì power mất. Cùng bộ với Moonlit và Sunlit."
   },
   {
     "name": "Starry Eyes",

@@ -45,6 +45,15 @@ export const GATE = {
   /** /invite resume (progress exists); `inviter` is already a sanitized display name. */
   inviteResumeLine: (inviter: string): string =>
     `${inviter} bade me remember thee. Shall we go on from where we left the road?`,
+  /**
+   * /invite with no target, posted publicly into the inviter's chat with the person. They have not added
+   * the app yet, so this is plain text plus a link button (a link button needs no interaction with the
+   * bot); `inviter` is already a sanitized display name.
+   */
+  addAppLine: (inviter: string): string =>
+    `Pardon the intrusion, friend. ${inviter} bade me seek thee out, and I would trouble thee for a moment of thy time. ` +
+    "Add me to thine account, that we may speak — then bid me `/story` and the road shall open.",
+  addAppButton: "Add the app",
   /** Shown after declining a resume; saved progress is untouched. */
   resumeDeclineLine:
     "As thou wilt. Whenever thou art ready, speak /story and we shall go on.",

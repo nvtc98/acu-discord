@@ -51,6 +51,10 @@ const sunlitScatter = (): Ability => ({
   timing: "active",
   effect: { kind: "sunlitScatter" },
 });
+const starlitScatter = (): Ability => ({
+  timing: "active",
+  effect: { kind: "starlitScatter" },
+});
 const flowerBuff = (): Ability => ({
   timing: "endOfRound",
   effect: { kind: "flowerBuff" },
@@ -210,6 +214,108 @@ describe("Sunlit Eyes / sunlitScatter", () => {
     expect(find(after, sunlit.uid)).toBeTruthy();
     expect(find(after, ally.uid)).toBeUndefined();
     expect(after.players.bottom.hand.length).toBe(0);
+  });
+});
+
+// =============================================================================
+// Starlit Eyes (starlitScatter)
+// =============================================================================
+describe("Starlit Eyes / starlitScatter", () => {
+  it("destroys the whole deck (feeding Stella) and spreads its power across board + hand", () => {
+    const state = emptyGame("bottom");
+    state.active = "bottom";
+    const starlit = instance(def("STAR", 6, 4, starlitScatter()), "bottom");
+    const ally = instance(def("ALLY", 1, 1), "bottom");
+    setLane(state, 0, [null, null, starlit]);
+    setLane(state, 1, [null, null, ally]);
+    const h1 = instance(def("H1", 1, 0), "bottom");
+    const h2 = instance(def("H2", 1, 0), "bottom");
+    state.players.bottom.hand = [h1, h2];
+    setDeck(state, "bottom", [
+      { def: def("D1", 1, 6), bonus: 0 },
+      { def: def("D2", 1, 4), bonus: 0 },
+    ]);
+    const before = {
+      power: state.destroyedPower,
+      count: state.destroyedCount,
+    };
+    const { state: after, events } = endTurn(state, mulberry32(1));
+    expect(after.players.bottom.deck.length).toBe(0);
+    expect(after.destroyedPower).toBe(before.power + 10);
+    expect(after.destroyedCount).toBe(before.count + 2);
+    const recipients = [
+      find(after, starlit.uid)!,
+      find(after, ally.uid)!,
+      ...after.players.bottom.hand,
+    ];
+    expect(recipients.reduce((n, c) => n + c.bonus, 0)).toBe(10);
+    expect(
+      abilityTexts(events).some((t) => t.includes("spread 10 power")),
+    ).toBe(true);
+  });
+
+  it("a Phoenix in the deck does NOT rebirth (deck cards skip onDestroy)", () => {
+    const state = emptyGame("bottom");
+    state.active = "bottom";
+    const starlit = instance(def("STAR", 6, 4, starlitScatter()), "bottom");
+    setLane(state, 0, [null, null, starlit]);
+    state.players.bottom.hand = [];
+    setDeck(state, "bottom", [{ def: def("PHX", 1, 3, phoenix(4)), bonus: 0 }]);
+    const { state: after } = endTurn(state, mulberry32(1));
+    expect(after.players.bottom.hand.some((c) => c.def.id === "PHX")).toBe(
+      false,
+    );
+    // Starlit is the only recipient, so it takes all 3.
+    expect(find(after, starlit.uid)!.bonus).toBe(3);
+  });
+
+  it("empty deck → no-op, no event", () => {
+    const state = emptyGame("bottom");
+    state.active = "bottom";
+    const starlit = instance(def("STAR", 6, 4, starlitScatter()), "bottom");
+    setLane(state, 0, [null, null, starlit]);
+    setDeck(state, "bottom", []);
+    const before = state.destroyedCount;
+    const { state: after, events } = endTurn(state, mulberry32(1));
+    expect(after.destroyedCount).toBe(before);
+    expect(find(after, starlit.uid)!.bonus).toBe(0);
+    expect(
+      events.some((e) => e.type === "ability" && e.card?.id === "STAR"),
+    ).toBe(false);
+  });
+
+  it("no recipients → power lost (spread helper deals 0)", () => {
+    // Starlit itself is always on the board when it resolves, so it is always a recipient; the
+    // power-lost path is the shared helper's empty-target case.
+    expect(spreadPowerRandomly([], 5, mulberry32(1))).toBe(0);
+  });
+
+  it("is deterministic for equal seeds", () => {
+    const build = () => {
+      const state = emptyGame("bottom");
+      state.active = "bottom";
+      const starlit = instance(def("STAR", 6, 4, starlitScatter()), "bottom");
+      const ally = instance(def("ALLY", 1, 1), "bottom");
+      setLane(state, 0, [null, null, starlit]);
+      setLane(state, 1, [null, null, ally]);
+      state.players.bottom.hand = [instance(def("H1", 1, 0), "bottom")];
+      setDeck(state, "bottom", [
+        { def: def("D1", 1, 5), bonus: 0 },
+        { def: def("D2", 1, 7), bonus: 0 },
+        { def: def("D3", 1, 3), bonus: 0 },
+      ]);
+      return state;
+    };
+    const bonuses = (s: GameState) => [
+      ...onBoard(s)
+        .filter((c) => c.owner === "bottom")
+        .map((c) => c.bonus),
+      ...s.players.bottom.hand.map((c) => c.bonus),
+    ];
+    const a = endTurn(build(), mulberry32(7)).state;
+    const b = endTurn(build(), mulberry32(7)).state;
+    expect(bonuses(a)).toEqual(bonuses(b));
+    expect(bonuses(a).reduce((n, x) => n + x, 0)).toBe(15);
   });
 });
 
