@@ -1,250 +1,172 @@
-# Card Battle Bot
+# acu-discord: Card Battle Bot
 
-A Discord bot for a dark, mysterious story-driven trading-card game: follow the story with `/story` (conversations, choices, a map and card duels), collect cards, build a 12-card deck, and fight in a lane battle on a 3x3 board. Cards and battles are rendered as images. Everything the bot does and every message it sends or receives is logged to JSON Lines files.
-Design documents: the story is in [docs/superpowers/specs/2026-10-04-story-design.md](docs/superpowers/specs/2026-10-04-story-design.md); the battle rules and cards are in [2026-10-04-lane-battle-design.md](docs/superpowers/specs/2026-10-04-lane-battle-design.md); hosting, storage, logging and images are in [2026-10-02-card-battle-bot-design.md](docs/superpowers/specs/2026-10-02-card-battle-bot-design.md).
+A Discord bot for a dark, story-driven trading-card game. Players follow the story with `/story` (conversations, choices, a map and card duels), collect cards, build a 16-card deck and fight on a 3x3 board. Cards and battles are drawn as images. A second, optional bot on the same deployment only has `/say`.
 
-## Quick reference
+It runs on **Vercel + Neon** (free plans). Running it as a long-lived process on your own machine or a NAS still works.
 
-### Bot configuration links
+## Where it runs
 
-- All apps: <https://discord.com/developers/applications>
-- Current app (**Evil Eyes**, Application ID `823859055796944907`):
-  - General information (name, description, Application ID): <https://discord.com/developers/applications/823859055796944907/information>
-  - Bot (Reset Token, avatar, Public Bot): <https://discord.com/developers/applications/823859055796944907/bot>
-  - Installation (User Install / Guild Install, Install Link): <https://discord.com/developers/applications/823859055796944907/installation>
+| | |
+| --- | --- |
+| Production address | <https://acu-discord-seven.vercel.app> |
+| Deployed branch | `vercel` (a push to it deploys) |
+| Main bot (the game) | Application ID `1556603340857675776` ([Developer Portal](https://discord.com/developers/applications/1556603340857675776/information)) |
+| Side bot (`/say` only) | **Evil Eyes**, Application ID `823859055796944907` ([Developer Portal](https://discord.com/developers/applications/823859055796944907/information)) |
+| Interactions Endpoint URL, main bot | `https://acu-discord-seven.vercel.app/api/interactions` |
+| Interactions Endpoint URL, side bot | `https://acu-discord-seven.vercel.app/api/say` |
 
-### Common commands
-
-| Task                                                               | Command                                                     |
-| ------------------------------------------------------------------ | ----------------------------------------------------------- |
-| Run the bot (reloads on code changes)                              | `npm run dev`                                               |
-| Run the bot (no reload, use this on the NAS)                       | `npm start`                                                 |
-| Register the `/` commands with Discord                             | `npm run deploy`                                            |
-| Tests / type check                                                 | `npm test` · `npm run typecheck`                            |
-| Render sample card and battle images without Discord               | `npm run preview` (writes to `preview/`)                    |
-| AI vs AI games to check game balance                               | `npm run simulate`                                          |
-| Remove the white background of a card frame exported from Dextrous | `npm run frame:cutout -- in.png out.png [layout.json]`      |
-| Regenerate the colour variant frames from the Blue frame           | `npm run frames:variants [-- --sheet preview/variants.png]` |
-
-Stop the bot with `Ctrl+C`. After editing `.env`, stop and restart the bot (`tsx watch` does not watch `.env`).
-
-### When do I need to run `npm run deploy`?
-
-- **The first time**, and whenever you **add, remove or rename a command, or change its options**.
-- **Not needed** when you only change game rules, cards, or what a command replies.
-- The bot must be running (`npm run dev`) for commands to respond. `deploy` only sends the command list to Discord; `dev` is what actually handles the commands.
-
-### Two ways to register commands (`DEV_GUILD_ID` in `.env`)
-
-|              | With `DEV_GUILD_ID=<server id>` | Without it (empty or commented out with `#`) |
-| ------------ | ------------------------------- | -------------------------------------------- |
-| Scope        | One test server only            | **Global**: every server and **DMs**         |
-| Appears      | Immediately                     | May take a few minutes                       |
-| Works in DMs | **No**                          | **Yes** (requires User Install)              |
-| Overwrites   | Only that server's commands     | All of the app's global commands             |
-
-To use the bot in DMs you **must** use global registration. Server commands and global commands are separate lists, so registering both makes every command appear twice in that server. To clear a server's commands, `PUT` an empty list to `Routes.applicationGuildCommands(clientId, guildId)`.
-
-### Notes
-
-- **The token is a secret.** Keep it in `.env` only (already in `.gitignore`); never paste it into chat or commit it. If it leaks, open the **Bot** page above, click **Reset Token**, and put the new token in `.env`.
-- **One process per token.** Two bots sharing a token handle every command twice.
-- If `/` shows no commands, quit Discord completely and reopen it (or press Cmd+R). In DMs the commands only appear after you enable **User Install** and click **Add to my apps** on the Install Link.
-- The bot cannot read messages in a DM between two people (a Discord limit for User Install apps), so a DM message counter is not possible. The bot only receives data when someone runs a command.
-- A **public** reply is visible to both people in a DM (it shows the bot's name and avatar plus a "used /command" line). An **ephemeral** (only-you) reply is invisible to the other person.
-- A bot can only DM users who share a server with it and allow DMs from server members; otherwise Discord rejects the message (error 50007).
-- Once the bot has a DM with someone, their replies reach the bot as ordinary messages (the bot has the `DirectMessages` intent, which is not privileged) and are logged. The bot never sees DMs between two other people.
+Invite link for the main bot:
+<https://discord.com/oauth2/authorize?client_id=1556603340857675776&scope=bot+applications.commands>
 
 ## Commands
 
-The whole bot interface (command names, options, messages, card and skill names) is in **English**.
+The bot's whole interface is in English.
 
-| Command                          | What it does                                                                                                                                                                                                                                                                                                                                       | Visible to the other person in a DM? |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `/story [restart]`               | Begin the story, or continue exactly where you left off. `restart` (bot owner only) erases your progress and begins again                                                                                                                                                                                                                          | No                                   |
-| `/daily`                         | **Unlocks after you take your first 12 cards in the story.** Once a day, get 3 different random cards + 30 coins. A card you already own unlocks its next cosmetic colour **variant** (metal → blue → purple → red); once a card owns every variant a duplicate refunds coins; when every card owns every variant there is nothing left to receive | Yes                                  |
-| `/collection`                    | Browse your collection, 3 cards per page                                                                                                                                                                                                                                                                                                           | No                                   |
-| `/card <name>`                   | Show a card's cost, power and ability                                                                                                                                                                                                                                                                                                              | Yes                                  |
-| `/deck`                          | Pick the 12 cards you take into battle. With fewer than 12 cards you own, battles fill the gaps with guest cards that are never added to your collection                                                                                                                                                                                           | No                                   |
-| `/battle [difficulty]`           | **Bot owner only for now.** Practice lane battle against the AI: easy / normal / hard. Players reach battles through `/story`                                                                                                                                                                                                                      | No                                   |
-| `/profile`                       | Coins, wins and losses                                                                                                                                                                                                                                                                                                                             | No                                   |
-| `/say <content>`                 | The bot says exactly what you type (cannot ping @everyone or mentions)                                                                                                                                                                                                                                                                             | Yes                                  |
-| `/dm <message> [user] [user-id]` | **Bot owner only.** The bot sends a direct message to a user (works only if they share a server with the bot and allow DMs)                                                                                                                                                                                                                        | No (only you see the result)         |
+| Command | What it does |
+| --- | --- |
+| `/story [restart]` | Begin the story or continue where you left off. `restart` (owner only) erases your progress |
+| `/invite [user]` | Invite another player to meet the stranger |
+| `/daily` | Once a day: 3 cards and 20 gold. Unlocks after you take your first cards in the story |
+| `/collection [user]` | Browse cards, 3 per page |
+| `/card <name>` | A card's cost, power and ability |
+| `/deck` | Pick the 16 cards you take into battle. Missing slots are filled with borrowed guest cards |
+| `/shop` | Spend gold on a random card (100) or a card colour variant (40) |
+| `/profile [user]` | Gold, wins and losses |
+| `/say <content>` | The bot says exactly what you type, without pinging anyone |
+| `/battle [difficulty]` | **Owner only.** Practice battle against the AI. Players fight through `/story` |
+| `/dm <message> [user] [user-id]` | **Owner only.** Send a direct message as the bot |
+| `/admin summary [user]` | **Owner only.** List players, or look at one |
 
-## The story
+"Owner" means the application's owner in the Developer Portal, or any member of the owning team.
 
-`/story` begins the story for a new player and continues from the last scene for everyone else, so it is the only command a player needs to move forward. Progress is saved after every choice. The story has three kinds of scenes:
+## The game
 
-1. **Conversation and choices**: the bot speaks, the player answers with buttons, or by typing in a form (their name).
-2. **Map**: a simple picture with places to go (never more than four choices).
-3. **Card duel**: the lane battle below (not in the story yet).
+**Story.** A stranger asks whether you are one of The Eyes, learns your name, and leads you to The Eyes Of Wisdom, where a book gives your first 16 cards (2 eternal, 4 bargain, 10 common). The road then goes to the land of the Bò Tuôi and the first duel, in a cave, with a tutorial. Progress is saved after every choice. The text is in `src/story/prologue.ts`, the engine in `src/story/engine.ts`.
 
-**What exists now (the prologue):** the Guide asks whether you are one of The Eyes; if you say yes you give your name, and the game adds "Eyes" for you (type `Ocean`, you become `Ocean Eyes`). The name is checked against the list of The Eyes in `src/data/cards.json`; if it is not found, the Guide suggests the closest name and lets you say it again or keep what you typed. Every name you typed is saved. Then the Guide asks whether you know where the Bò Tuôi live, warns you about the tribe's curse, and you meet the Informant, who wants a duel but owns no Eyes deck. The map shows The Eyes Of Wisdom (left), where you are (middle) and Bò Tuôi (right); Bò Tuôi is "not yet". In The Eyes Of Wisdom you open a book that gives your **first 12 cards: 2 eternal, 2 bargain and 8 common, all different**. You can close the book and open it again for another twelve as often as you like; the cards are yours only when you take them, which also sets them as your deck and unlocks `/daily`. The prologue ends there for now.
+**Battle.**
 
-The story's text and scenes are in `src/story/prologue.ts`; the story engine is `src/story/engine.ts` (pure logic, no Discord), and the Discord side is `src/discord/commands/story.ts`. Design: [story design](docs/superpowers/specs/2026-10-04-story-design.md).
+- Each side has a 16-card deck and a hand of at most 6. The first player opens with 2 cards, the second with 3, and each turn starts with a draw.
+- Energy equals your own turn number, up to 9.
+- The board has 3 lanes of 3 cells. A card enters a lane from your edge and pushes the cards ahead of it; a card pushed off the far end is destroyed.
+- HP is one shared meter (by default 100, split 50/50). At the end of **every turn** it moves by the difference in total power on the board.
+- You win by taking the whole meter. If nobody has after 18 turns, the side with more HP wins.
 
-## How a battle works
+The design documents are in [docs/superpowers/specs](docs/superpowers/specs). Where they disagree with the code, the code is right: the rules changed after they were written.
 
-Full rules: [lane battle design](docs/superpowers/specs/2026-10-04-lane-battle-design.md). In short:
+## Deploy on Vercel + Neon
 
-- Each side has a **12-card deck**, **20 HP** and a hand. The first player starts with 2 cards, the second with 3; everyone draws 1 at the start of each of their turns.
-- **Energy** is `min(your turn number, 9)` and refills every turn. Play as many cards as you can pay for.
-- The board has **3 lanes (Left, Middle, Right) of 3 cells**. A card enters a lane from your edge (the bottom). If the cell is taken, that card is **pushed** one step toward the enemy, and so on down the lane. A gap absorbs the push; if there is no gap, the card at the far end is **destroyed**, whoever owns it. The enemy pushes from the top.
-- After both players have played, the round resolves: end-of-round passives, then **each player loses HP equal to the total power of the other's cards on the board**. Reach 0 HP and you lose. After round 30 the higher HP wins.
-- Cards have a **cost**, a **power** and at most one ability: _active_ (once, when played) or _passive_ (continuous, or at the end of each round).
-- In Discord: pick a card in the menu, press a lane (a 💥 means the push destroys an enemy card, ⚠️ one of yours), then **End turn**. The bot answers and the next round starts.
+Discord sends each command and button press to the deployment as an HTTP request, so nothing has to stay running.
+
+Differences from a long-running bot:
+
+- The bot **shows as offline**. Commands and buttons still work.
+- Players, battles and logs are in Postgres. Card art is resized to 640 px wide during the build.
+- DM messages people type are **read back later** (at their next button press there, and once a day if `CRON_SECRET` is set). A message deleted before then is not logged.
+- The tutorial's **Continue** button is awaited for about 4 minutes, then the board returns by itself. Meanwhile that player's other commands answer "still busy".
+
+### Setup from scratch
+
+1. **Discord:** <https://discord.com/developers/applications> → New Application. Enable **User Install** and **Guild Install** under Installation. No privileged intents are needed.
+2. **Vercel:** New Project, import this repository, and set the production branch to `vercel` (Settings → Environments → Production → Branch Tracking).
+3. **Neon:** in the project, Storage → add **Neon** (Free plan, region US East, next to the function's `iad1`). It sets `DATABASE_URL`. Realtime and Auth are not needed. Tables are created on first use.
+4. **Environment variables** (Production), then **redeploy**:
+
+   | Variable | Value |
+   | --- | --- |
+   | `DATABASE_URL` | set by Neon |
+   | `DISCORD_TOKEN` | main bot: Developer Portal → Bot → Reset Token |
+   | `DISCORD_PUBLIC_KEY` | main bot: General Information → Public Key |
+   | `SAY_PUBLIC_KEY` | side bot's Public Key (only if you use it) |
+   | `CRON_SECRET` | optional, any long random text. Enables the daily DM read-back |
+   | `BOT_TZ` | optional, default `Asia/Ho_Chi_Minh` |
+   | `LOG_CONTENT` | optional, `false` hides message text in logs |
+
+5. **Connect Discord:** General Information → **Interactions Endpoint URL** = `https://<production domain>/api/interactions` → Save. Discord tests the address and refuses to save it if something is wrong.
+6. **Register the commands** from your computer (see below): `npm run deploy`.
+
+### Side bot with only `/say`
+
+A second Discord application shares the deployment. It uses no database and no token on Vercel, and keeps no log.
+
+1. Add `SAY_PUBLIC_KEY` on Vercel and redeploy.
+2. Set its Interactions Endpoint URL to `https://<production domain>/api/say`.
+3. Put `SAY_BOT_TOKEN` and `SAY_CLIENT_ID` in your local `.env`, then run `npm run deploy:say`. This **replaces all of that application's global commands** with `/say`.
+
+### Bringing data over from a NAS
+
+Only if you want to keep old progress. Stop the NAS bot, copy its `data/players.json` and `logs/` to your computer, put `DATABASE_URL` in `.env`, then run `npm run migrate:neon`. Players already in the database are kept unless you add `-- --overwrite`.
+
+### When something is wrong
+
+- **Vercel → project → Logs** shows the error for each request. `Missing environment variable ...` means a variable is missing or you did not redeploy after adding it.
+- A request without Discord's signature must get `401` from `/api/interactions` and `/api/say`. A `500` means the function could not start.
+- **"Interactions endpoint url could not be verified":** check that you are on the right application, that `/api/interactions` and `/api/say` are not swapped, and that the public key on Vercel belongs to that application.
+
+## Local setup
+
+Needs Node 20.6 or newer (the tests need Node 22).
+
+```bash
+cp .env.example .env
+```
+
+```bash
+npm install
+```
+
+Put `DISCORD_TOKEN` and `DISCORD_CLIENT_ID` in `.env`. Both must belong to the same bot.
+
+| Task | Command |
+| --- | --- |
+| Register the `/` commands | `npm run deploy` |
+| Register the side bot's `/say` | `npm run deploy:say` |
+| Run the bot as a process (reloads on changes) | `npm run dev` |
+| Run the bot as a process (no reload) | `npm start` |
+| Tests · type check | `npm test` · `npm run typecheck` |
+| Render sample images to `preview/` | `npm run preview` |
+| AI vs AI balance games | `npm run simulate` |
+| Fix the white background of a Dextrous frame | `npm run frame:cutout -- in.png out.png [layout.json]` |
+| Regenerate colour variant frames | `npm run frames:variants` |
+
+Run `npm run deploy` after adding, removing or renaming a command or its options. With `DEV_GUILD_ID` set, commands are registered for that one server only (instant, but not usable in DMs); without it they are global.
+
+**The token is a secret.** Keep it in `.env` and in Vercel's environment variables only. If it leaks, use **Reset Token** and update both.
+
+### Running as a process (local or NAS)
+
+A bot token is served either by a process or by Vercel, not both. To switch a bot back to a process, clear its Interactions Endpoint URL, then run `npm start`. Progress stays where it was made: the process uses `data/players.json`, Vercel uses Neon.
+
+On a Synology NAS: install Node.js, copy the project with `assets/`, create `.env`, run `npm ci --omit=dev`, then add a boot-up task in Control Panel → Task Scheduler:
+
+```bash
+cd /volume1/cardbot && npm start >> bot.log 2>&1
+```
 
 ## Card images
 
-Cards and battles are drawn as **PNG images**:
+A card is drawn in three layers:
 
-| Command       | Image                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------ |
-| `/card`       | One full card (art, frame, cost, power, name and ability text)                                               |
-| `/daily`      | The 3 cards you just got, with NEW / variant-name badges                                                     |
-| `/collection` | 3 cards per page                                                                                             |
-| `/battle`     | Both players' HP, the 3x3 board with the cards, your energy and your numbered hand; redrawn after every play |
+1. **Art:** `assets/cards/<card id>.png` (png, webp or jpg). A missing file gets a placeholder.
+2. **Frame:** `assets/frames/variant-<id>.png`, with transparency. A missing variant falls back to `variant-metal.png`, then to a built-in frame.
+3. **Text:** name, ability, cost and power, placed by `assets/frames/layout.json`.
 
-**How a card is built (layers, bottom to top):**
+Frames are designed in [Dextrous](https://www.dextrous.com.au/decks) at 750 x 1050 (any 5:7 size of at least 480 x 672). Dextrous exports a white background, so run `npm run frame:cutout` on the export. Art file names are listed in [assets/cards/README.md](assets/cards/README.md). Fonts (SIL OFL) are in `assets/fonts/`.
 
-1. **Art**: `assets/cards/<card id>.png` (png, webp or jpg), cropped to fit the card. A card without art gets a generated placeholder.
-2. **Frame**: `assets/frames/variant-<id>.png` (one per cosmetic colour variant: `variant-metal.png`, `variant-blue.png`, …), a PNG with **transparency**, so the art shows through (the description box can be semi-transparent). A variant without its own file falls back to `variant-metal.png`, then any other variant file, so one is enough to start. With no frame file at all, the bot draws a built-in frame in the same style, coloured by the variant's palette. See [the variant-system design](docs/superpowers/specs/2026-10-05-variant-system-design.md).
-3. **Text**: name, ability text, cost (top left) and power (top right), drawn by the bot using the positions in `assets/frames/layout.json`.
-
-New or replaced art and frame files are picked up automatically, no restart needed.
-
-**Card design tool:** frames are designed in [Dextrous](https://www.dextrous.com.au/decks). `layout.json` uses Dextrous pixels (the Poker card is 240 x 336, ratio 5:7), copied from Dextrous's layout export, so the text lands where it does in Dextrous. Export the frame at **750 x 1050** (or any 5:7 size of at least 480 x 672).
-
-**Dextrous exports a white background, not a transparent one.** Fix a frame with:
-
-```bash
-npm run frame:cutout -- Blue_frame.png assets/frames/variant-blue.png Blue_layout.json
-```
-
-It makes the white transparent (with clean edges, no white halo) and restores boxes that Dextrous flattened onto the white, such as the description box at 48% opacity. The layout JSON is optional but needed for that last part. The original files for the current frame are kept in `assets/frames/source/`.
-
-Art specs and the list of file names: [assets/cards/README.md](assets/cards/README.md).
-
-**Board cards** are a compact landscape version of the same design (art, name banner, cost and power in the corners, an inner line in blue for your cards and red for the enemy's, a gold diamond for cards with an ability), because full portrait cards would be unreadable on a 3x3 board in a chat.
-
-**Look:** near-black surfaces, bone-colored text, a murky arena with cold light on your side and ember light on the enemy's. The palette lives in `src/render/theme.ts`.
-
-**Text fallback:** if the image library cannot run (for example on a NAS) or a single render fails, the bot falls back to text embeds and the game stays playable. On startup the terminal prints `Image rendering enabled`, or `Image rendering unavailable, falling back to text embeds: ...` with the reason.
-
-Fonts (SIL OFL license) are bundled in `assets/fonts/`: **Oswald** (names, headings, VICTORY), **Philosopher** (TURN and ENERGY), **Alegreya** (small text) and **Aleo** (card text, the typeface of the Dextrous design). When moving to a NAS, copy the whole `assets/` folder.
+If images cannot be rendered, the bot falls back to text embeds and the game stays playable.
 
 ## Logs
 
-The bot writes two append-only streams, one file per day (day boundaries follow `BOT_TZ`), in `logs/` (override with `LOG_DIR`; the folder is git-ignored). Every line is one JSON object with a `ts` (ISO time) and a `type`, which makes the files easy to `grep`, `jq` or load into any tool later.
+Game events (`game` stream) and everything the bot receives and sends (`messages` stream) are recorded: in the `logs` table on Vercel, or in `logs/*.jsonl` files for a process. Read the database in Neon's SQL Editor:
 
-| File                        | Contains                        | Event types                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| --------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `game-YYYY-MM-DD.jsonl`     | Gameplay                        | `story_event` (each scene reached, every name typed and how it matched, the final name, each set of 12 cards shown with how many times it was redrawn, and the 12 cards taken), `story_restarted`, `daily_claimed`, `deck_set`, `battle_started` (decks, who goes first, difficulty), `battle_event` (every card played, ability, round resolution and game over, as the engine reports them, so a battle can be replayed), `battle_ended` |
-| `messages-YYYY-MM-DD.jsonl` | What the bot receives and sends | `interaction` (a command, button or submitted form received, with its options or field values), `bot_response` (everything the bot replied: text, embed titles, attachment names, whether it was private), `dm_message` (messages in a DM with the bot, `direction: "in"` or `"out"`), `owner_dm` (each `/dm` attempt and whether Discord accepted it), `say_later_failed`, `error`                                                        |
-
-`interactionId` ties a command to the replies it caused. Replies to a message the bot sent on its own arrive as `dm_message` with `direction: "in"`.
-
-Message text is logged by default. Set `LOG_CONTENT=false` to keep who/when/what-kind but replace message text with `[hidden, N chars]`. Message logs contain private conversations, so treat the folder accordingly and tell the people who talk to the bot that it keeps logs. Logging never blocks or breaks the bot: a failed write only prints a warning.
-
-Examples (needs [jq](https://jqlang.github.io/jq/)):
-
-```bash
-# Every finished battle
-jq -c 'select(.type=="battle_ended")' logs/game-*.jsonl
-# Everything people wrote to the bot in DMs
-jq -r 'select(.type=="dm_message" and .direction=="in") | "\(.ts) \(.username): \(.content)"' logs/messages-*.jsonl
-# Which commands are used most
-jq -r 'select(.type=="interaction" and .kind=="command") | .name' logs/messages-*.jsonl | sort | uniq -c | sort -rn
+```sql
+SELECT ts, type, data FROM logs WHERE stream = 'messages' ORDER BY id DESC LIMIT 50;
 ```
 
-Not logged: messages in servers (the bot does not read them) and DMs between two other people (Discord does not deliver them to the bot).
-
-## Discord setup (one time)
-
-1. Go to <https://discord.com/developers/applications> → **New Application**.
-2. **Bot** → Reset Token, and put the token in `.env` as `DISCORD_TOKEN`. No privileged intents are needed.
-3. **General Information** → copy the _Application ID_ into `.env` as `DISCORD_CLIENT_ID`. (The Application ID is also the first part of the token, base64-encoded.)
-4. **Installation** → enable both **User Install** and **Guild Install**, then copy the _Install Link_.
-   - **User Install** is what makes `/` commands show up in every DM.
-   - Guild Install needs the `applications.commands` scope (add `bot` if the bot should be a member of the server).
-5. Open the Install Link and choose **Add to my apps** (installs it on your account). Friends do the same to use it in DMs with each other.
-
-## Run locally
-
-```bash
-cp .env.example .env     # fill in DISCORD_TOKEN and DISCORD_CLIENT_ID
-npm install
-npm run deploy           # register commands (see "Two ways to register commands")
-npm run dev              # run the bot, reloads on code changes
-```
-
-You should see `Online as ...` in the terminal. Player data is stored in `data/players.json`.
-
-## Run on a Synology NAS (directly, no Docker)
-
-Install Node.js from Package Center. **Node 20.6 or newer** is enough (Node 22 also works). The bot only connects _out_ to Discord, so no ports need to be opened.
-
-1. Copy the project to the NAS (without `node_modules` and `data`, but **with** the `assets/` folder), for example to `/volume1/cardbot`, and create a `.env` there.
-2. SSH into the NAS and install the runtime dependencies (this skips the test tools, because `vitest` needs Node 22):
-   ```bash
-   cd /volume1/cardbot && npm ci --omit=dev
-   ```
-3. Try it: `npm start`. You should see `Image rendering enabled` (if you see `unavailable`, the bot still runs in text mode) and then `Online as ...`.
-4. Start it automatically on boot: Control Panel → Task Scheduler → Create → Triggered Task → User-defined script, event **Boot-up**, and paste:
-   ```bash
-   cd /volume1/cardbot && npm start >> bot.log 2>&1
-   ```
-   If the task cannot find `npm`, run `which node` over SSH and use the full path.
-5. Register the commands once from your dev machine with `npm run deploy` (not needed on the NAS). Stop the bot on your dev machine before starting the NAS copy.
-
-Backup: save `data/players.json` (Hyper Backup or copy it by hand).
-Updating: copy over the `src` folder (and `package*.json`, then `npm ci --omit=dev` if dependencies changed), keep the `data` folder, then restart the task.
-Moving to Node 22 later needs no code changes.
-
-## Run on Vercel + Neon (free, no machine of your own)
-
-Discord sends each command and button press to `/api/interactions` as an HTTP request, so nothing has to stay running. The NAS way above keeps working; a bot token uses one of the two at a time.
-
-What differs from the long-running bot:
-
-- The bot **shows as offline** in Discord. Commands and buttons work all the same.
-- Players, battles and logs are in Postgres (tables `players`, `battle_sessions`, `logs`). Card art is copied at 640 px wide during the build.
-- Messages people type in a DM with the bot are **read back later** (at their next button press there, and once a day), not as they arrive. A message deleted before that is not logged.
-- The tutorial's **Continue** button is awaited for about 4 minutes; after that the board returns by itself. Meanwhile that player's other commands answer "still busy".
-
-### Setup (one time)
-
-1. **Vercel:** New Project, import this repository, and choose the branch to deploy (Settings, Environments, Production).
-2. **Neon:** in the project, Storage, add **Neon** (Free plan, region **US East**, next to the function's `iad1`). It sets `DATABASE_URL`.
-3. **Environment variables:** `DISCORD_TOKEN`, `DISCORD_PUBLIC_KEY` (Developer Portal, General Information), `CRON_SECRET` (any long random text). Optional: `BOT_TZ`, `LOG_CONTENT`. Redeploy after changing them.
-4. **Move the data:** stop the NAS bot, copy its `data/players.json` and `logs/` into this project on your computer, put `DATABASE_URL` in `.env`, then run `npm run migrate:neon`. It is safe to run again; players already in the database are kept unless you add `-- --overwrite`.
-5. **Switch Discord over:** Developer Portal, General Information, **Interactions Endpoint URL** = `https://<your production domain>/api/interactions`, Save. Discord tests the address and refuses to save it if something is wrong. Use the production domain: preview addresses are protected by Vercel.
-
-`npm run deploy` (registering the `/` commands) works as before.
-
-### Side bot that only has `/say`
-
-A second Discord application can share the same Vercel project. It needs no database.
-
-1. Developer Portal: create (or pick) the second application, and enable **User Install** to use it in DMs.
-2. Vercel: add `SAY_PUBLIC_KEY` (that application's Public Key) and redeploy.
-3. Developer Portal: **Interactions Endpoint URL** = `https://<your production domain>/api/say`, Save.
-4. On your computer, put its `SAY_BOT_TOKEN` and `SAY_CLIENT_ID` in `.env`, then `npm run deploy:say`. This **replaces** that application's global commands with just `/say`.
-5. Add it to your account or server with its Install Link.
-
-It shows as offline, and keeps no log of what was said.
-
-**Going back to the NAS:** empty the Interactions Endpoint URL, save, and start the NAS bot. Progress made while on Vercel stays in Neon and is not copied back to `players.json`.
+Logs contain private conversations. Treat them accordingly and tell the people who use the bot that it keeps logs.
 
 ## Development
 
-```bash
-npm test            # Vitest: engine rules, AI, collection and decks, JSON repo, renderer, frame cutout, Discord flows
-npm run typecheck
-npm run simulate    # AI vs AI games to check balance (win rates by seat and difficulty, game length)
-```
-
-The card list is `src/data/cards.json` (one entry per card with its name, rarity — `common`, `bargain` or `eternal` — cost, power, an optional ability shorthand, and an optional Vietnamese designer `note`). This file is the single source of truth; `src/data/cards.ts` loads it and `src/data/ability-parse.ts` turns each ability shorthand (e.g. `rebirth 4`) into the card's ability. The card id is made from the name (`Alterra's Eyes` becomes `alterras-eyes`), so **renaming a card changes its id and breaks players' saved collections**. To add or edit stats and abilities, edit `cards.json`; the rules text is generated from the ability unless you set `text`.
-Add an ability kind: add it to the types in `src/engine/types.ts`, give it a rules-text sentence in `src/engine/abilities.ts`, handle it in `src/engine/rules.ts`, and add tests in `tests/engine.test.ts`.
-Run `npm run preview` after changing anything under `src/render/` to see the result.
-Add a command: create a file in `src/discord/commands/`, add it to `src/discord/commands/index.ts`, then run `npm run deploy`.
+- **Cards:** `src/data/cards.json` is the source of truth. The card id comes from the name, so **renaming a card breaks saved collections**.
+- **New ability:** add the type in `src/engine/types.ts`, its rules text in `src/engine/abilities.ts`, its behaviour in `src/engine/rules.ts`, and a test.
+- **New command:** add a file in `src/discord/commands/`, list it in `index.ts`, then run `npm run deploy`.
+- **Vercel code:** `src/serverless/`, bundled by `scripts/build-vercel.ts` and exposed through `api/`.
