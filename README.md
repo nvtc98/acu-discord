@@ -1,6 +1,6 @@
-# EnvyDiscord
+# acu-discord
 
-A discord bot
+Discord bots for ACU
 
 # guide
 
