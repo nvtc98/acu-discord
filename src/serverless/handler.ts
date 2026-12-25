@@ -25,6 +25,7 @@ import { autoAck } from "./auto-ack";
 import { DbLogger } from "./db-logger";
 import { rememberDmChannel, syncDmChannel, type DmMessage, type FetchMessages } from "./dm-sync";
 import { PgPlayerRepo } from "./pg-repo";
+import { stayOnline, type ConnectPresence } from "./presence";
 import { ensureSchema, type Sql } from "./sql";
 import {
   acquireUserLock,
@@ -51,12 +52,19 @@ export interface HandlerOptions {
   /** How long to wait for the same user's previous request before giving up. */
   lockWaitMs?: number;
   rest?: Partial<RESTOptions>;
+  /** Given, the bot shows as online for a while after each command or press. */
+  connectPresence?: ConnectPresence;
+  sleep?: (ms: number) => Promise<unknown>;
 }
 
 /** Answer on the command's behalf if it has not by then (Discord's limit is 3 s from when it sent). */
 const ACK_AFTER_MS = 1500;
 /** Time kept back from the tutorial wait to finish the turn and save. */
 const WRAP_UP_MS = 45_000;
+/** How long the bot stays online after being used. */
+const ONLINE_MS = 300_000;
+/** Time kept back to close that connection before the function is stopped. */
+const CLOSE_MS = 10_000;
 const CONTINUE_PRESS = "story:tut:continue";
 const BUSY = "⏳ I am still answering thy last deed. A moment (or press **Continue** if I await it).";
 
@@ -154,6 +162,18 @@ export function createInteractionHandler(options: HandlerOptions) {
     }
   }
 
+  const ready = () =>
+    (schema ??= ensureSchema(sql).catch((error) => {
+      schema = null;
+      throw error;
+    }));
+
+  async function showOnline(connect: ConnectPresence, started: number): Promise<void> {
+    await ready();
+    const until = started + Math.min(ONLINE_MS, maxDurationMs) - CLOSE_MS;
+    await stayOnline({ sql, connect, until, sleep: options.sleep });
+  }
+
   async function run(interaction: Interaction, data: any, started: number): Promise<void> {
     const log = new DbLogger(sql, options.timezone, options.logContent);
     const repo = new PgPlayerRepo(sql);
@@ -173,10 +193,7 @@ export function createInteractionHandler(options: HandlerOptions) {
     };
     try {
       if (interaction.isAutocomplete()) return await handleInteraction(interaction, ctx);
-      await (schema ??= ensureSchema(sql).catch((error) => {
-        schema = null;
-        throw error;
-      }));
+      await ready();
       // The press that ends a tutorial wait must get through while the waiting request holds the lock.
       if (data.data.custom_id === CONTINUE_PRESS) return await handleInteraction(interaction, ctx);
 
@@ -233,6 +250,13 @@ export function createInteractionHandler(options: HandlerOptions) {
       .catch((error) => console.error("Interaction failed:", error))
       .finally(ack.cancel);
     options.waitUntil(work);
+    // Not for autocomplete: it fires on every keystroke and its command follows anyway.
+    if (options.connectPresence && !interaction.isAutocomplete())
+      options.waitUntil(
+        showOnline(options.connectPresence, started).catch((error) =>
+          console.warn("Online status failed:", error.message),
+        ),
+      );
     // Discord expects the 202 once it has the answer; the rest carries on in the background.
     await Promise.race([ack.acked, work]);
     return new Response(null, { status: 202 });

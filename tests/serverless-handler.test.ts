@@ -78,7 +78,7 @@ afterEach(() => {
   setFetchAvatar();
 });
 
-function handler() {
+function handler(extra: Partial<Parameters<typeof createInteractionHandler>[0]> = {}) {
   const background: Promise<unknown>[] = [];
   const handle = createInteractionHandler({
     sql,
@@ -90,6 +90,7 @@ function handler() {
     rest: { makeRequest: discord.makeRequest },
     waitUntil: (p) => void background.push(p),
     lockWaitMs: 50,
+    ...extra,
   });
   return { handle, settle: () => Promise.all(background) };
 }
@@ -298,5 +299,23 @@ describe("interactions endpoint", () => {
     const since = await sql<{ value: string }>("SELECT value FROM settings WHERE key = 'dm_sync_since'");
     expect(since).toHaveLength(1);
     expect(discord.calls.some((c) => c.method === "GET" && c.path === `/channels/${DM}/messages`)).toBe(true);
+  });
+});
+
+describe("online status", () => {
+  it("shows the bot online after a command and offline when the stay ends", async () => {
+    const events: string[] = [];
+    const { handle, settle } = handler({
+      sleep: async () => {},
+      connectPresence: async () => {
+        events.push("online");
+        return async () => void events.push("offline");
+      },
+    });
+
+    await handle(signed(command("profile")));
+    await settle();
+
+    expect(events).toEqual(["online", "offline"]);
   });
 });

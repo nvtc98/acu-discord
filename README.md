@@ -59,7 +59,7 @@ Discord sends each command and button press to the deployment as an HTTP request
 
 Differences from a long-running bot:
 
-- The bot **shows as offline**. Commands and buttons still work.
+- The bot shows as **online only for about 5 minutes after someone uses it**, offline the rest of the time. Commands and buttons work either way. The function stays alive for that time, which counts against the Vercel plan's monthly quota. `/say` on the side bot does not do this.
 - Players, battles and logs are in Postgres. Card art is resized to 640 px wide during the build.
 - DM messages people type are **read back later** (at their next button press there, and once a day if `CRON_SECRET` is set). A message deleted before then is not logged.
 - The tutorial's **Continue** button is awaited for about 4 minutes, then the board returns by itself. Meanwhile that player's other commands answer "still busy".

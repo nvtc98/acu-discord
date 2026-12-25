@@ -7,6 +7,7 @@ import { requireEnv } from "../config";
 import { ASSETS_DIR, BUILD_ASSETS_DIR } from "../paths";
 import { syncAllDms } from "./cron";
 import { createInteractionHandler } from "./handler";
+import { gatewayPresence } from "./presence";
 import { neonSql } from "./sql";
 
 const timezone = () => process.env.BOT_TZ?.trim() || "Asia/Ho_Chi_Minh";
@@ -31,6 +32,7 @@ let handler: Promise<(request: Request) => Promise<Response>> | null = null;
 export async function POST(request: Request): Promise<Response> {
   handler ??= createImages().then((images) =>
     createInteractionHandler({
+      connectPresence: gatewayPresence(requireEnv("DISCORD_TOKEN")),
       sql: neonSql(requireEnv("DATABASE_URL")),
       token: requireEnv("DISCORD_TOKEN"),
       publicKey: requireEnv("DISCORD_PUBLIC_KEY"),
