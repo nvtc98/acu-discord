@@ -78,6 +78,8 @@ export interface ImageRenderer {
 export interface RendererOptions {
   /** Folder with `fonts/`, `cards/` and `frames/`. */
   assetsDir: string;
+  /** Card art, when it lives elsewhere (the smaller copies made for Vercel). */
+  cardsDir?: string;
 }
 
 const GAP = 14;
@@ -209,6 +211,7 @@ function drawEnergyPips(
 /** Throws if the native canvas module or the bundled fonts cannot be loaded; callers fall back to text. */
 export async function createImageRenderer({
   assetsDir,
+  cardsDir = join(assetsDir, "cards"),
 }: RendererOptions): Promise<ImageRenderer> {
   for (const [file, family] of FONT_FILES) {
     const path = join(assetsDir, "fonts", file);
@@ -239,7 +242,7 @@ export async function createImageRenderer({
   const layoutFor = (faction: Faction): CardLayout =>
     faction === "botuoi" ? botuoiLayout : eyesLayout;
 
-  const art = new ArtLibrary(join(assetsDir, "cards"));
+  const art = new ArtLibrary(cardsDir);
   const frames = new FrameLibrary(join(assetsDir, "frames"));
 
   return {

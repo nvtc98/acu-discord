@@ -27,6 +27,18 @@ function migrateCards(
   return out;
 }
 
+/** A saved player (or none) as the shape the game expects today. Always returns a copy. */
+export function normalizePlayer(id: string, existing: unknown): Player {
+  if (!existing) return createPlayer(id);
+  // Fill in fields that older save files do not have, and drop ones that no longer exist (`team`, from the 3v3 game).
+  const { team: _legacyTeam, ...rest } = structuredClone(
+    existing,
+  ) as Player & { team?: unknown };
+  const merged = { ...createPlayer(id), ...rest };
+  merged.cards = migrateCards(merged.cards);
+  return merged;
+}
+
 export class JsonPlayerRepo implements PlayerRepo {
   private pending: Promise<void> = Promise.resolve();
 
@@ -56,15 +68,7 @@ export class JsonPlayerRepo implements PlayerRepo {
   }
 
   get(id: string): Player {
-    const existing = this.data.players[id];
-    if (!existing) return createPlayer(id);
-    // Fill in fields that older save files do not have, and drop ones that no longer exist (`team`, from the 3v3 game).
-    const { team: _legacyTeam, ...rest } = structuredClone(
-      existing,
-    ) as Player & { team?: unknown };
-    const merged = { ...createPlayer(id), ...rest };
-    merged.cards = migrateCards(merged.cards);
-    return merged;
+    return normalizePlayer(id, this.data.players[id]);
   }
 
   save(player: Player): Promise<void> {

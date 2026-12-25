@@ -9,6 +9,9 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env src/index.ts",
     "start": "tsx --env-file=.env src/index.ts",
+    "deploy:say": "tsx --env-file=.env scripts/deploy-say-command.ts",
+    "build:vercel": "tsx scripts/build-vercel.ts",
+    "migrate:neon": "tsx --env-file=.env scripts/migrate-to-neon.ts",
     "deploy": "tsx --env-file=.env src/deploy-commands.ts",
     "simulate": "tsx scripts/simulate.ts",
     "test": "vitest run",
@@ -21,11 +24,15 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.0.10",
+    "@neondatabase/serverless": "^1.2.2",
+    "@vercel/functions": "^4.0.8",
     "discord.js": "^14.27.0",
     "tsx": "^4.23.15"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^26.6.4",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.0.3"
   }

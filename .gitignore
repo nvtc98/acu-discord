@@ -4,4 +4,8 @@ node_modules/
 *.log
 preview/
 logs/
+# Built for Vercel
+dist/
+build-assets/
+.vercel/
 .agents/

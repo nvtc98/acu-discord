@@ -201,6 +201,41 @@ Backup: save `data/players.json` (Hyper Backup or copy it by hand).
 Updating: copy over the `src` folder (and `package*.json`, then `npm ci --omit=dev` if dependencies changed), keep the `data` folder, then restart the task.
 Moving to Node 22 later needs no code changes.
 
+## Run on Vercel + Neon (free, no machine of your own)
+
+Discord sends each command and button press to `/api/interactions` as an HTTP request, so nothing has to stay running. The NAS way above keeps working; a bot token uses one of the two at a time.
+
+What differs from the long-running bot:
+
+- The bot **shows as offline** in Discord. Commands and buttons work all the same.
+- Players, battles and logs are in Postgres (tables `players`, `battle_sessions`, `logs`). Card art is copied at 640 px wide during the build.
+- Messages people type in a DM with the bot are **read back later** (at their next button press there, and once a day), not as they arrive. A message deleted before that is not logged.
+- The tutorial's **Continue** button is awaited for about 4 minutes; after that the board returns by itself. Meanwhile that player's other commands answer "still busy".
+
+### Setup (one time)
+
+1. **Vercel:** New Project, import this repository, and choose the branch to deploy (Settings, Environments, Production).
+2. **Neon:** in the project, Storage, add **Neon** (Free plan, region **US East**, next to the function's `iad1`). It sets `DATABASE_URL`.
+3. **Environment variables:** `DISCORD_TOKEN`, `DISCORD_PUBLIC_KEY` (Developer Portal, General Information), `CRON_SECRET` (any long random text). Optional: `BOT_TZ`, `LOG_CONTENT`. Redeploy after changing them.
+4. **Move the data:** stop the NAS bot, copy its `data/players.json` and `logs/` into this project on your computer, put `DATABASE_URL` in `.env`, then run `npm run migrate:neon`. It is safe to run again; players already in the database are kept unless you add `-- --overwrite`.
+5. **Switch Discord over:** Developer Portal, General Information, **Interactions Endpoint URL** = `https://<your production domain>/api/interactions`, Save. Discord tests the address and refuses to save it if something is wrong. Use the production domain: preview addresses are protected by Vercel.
+
+`npm run deploy` (registering the `/` commands) works as before.
+
+### Side bot that only has `/say`
+
+A second Discord application can share the same Vercel project. It needs no database.
+
+1. Developer Portal: create (or pick) the second application, and enable **User Install** to use it in DMs.
+2. Vercel: add `SAY_PUBLIC_KEY` (that application's Public Key) and redeploy.
+3. Developer Portal: **Interactions Endpoint URL** = `https://<your production domain>/api/say`, Save.
+4. On your computer, put its `SAY_BOT_TOKEN` and `SAY_CLIENT_ID` in `.env`, then `npm run deploy:say`. This **replaces** that application's global commands with just `/say`.
+5. Add it to your account or server with its Install Link.
+
+It shows as offline, and keeps no log of what was said.
+
+**Going back to the NAS:** empty the Interactions Endpoint URL, save, and start the NAS bot. Progress made while on Vercel stays in Neon and is not copied back to `players.json`.
+
 ## Development
 
 ```bash

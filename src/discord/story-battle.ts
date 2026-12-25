@@ -25,6 +25,7 @@ import type { AppContext } from "./command";
 import {
   CONTINUE_ROW,
   deliverScene,
+  dmFrom,
   recordLive,
   registerTutorialContinue,
   storyContext,
@@ -130,6 +131,8 @@ function makeTutorialOnBeat(
     // After Continue, the reanchor posts a fresh board WITH controls, so play resumes normally.
     if (ev.session.boardMessageId)
       await dm.clearComponents(ev.session.boardMessageId);
+    // Across processes the wait must be registered before the button exists, or a fast press is missed.
+    const remote = await ctx.continueGate?.register(ev.session.userId);
     // Send each bubble; the LAST bubble carries a single "Continue" button so the player reads the
     // whole beat before the board returns. Earlier bubbles are plain.
     for (let i = 0; i < lines.length; i++) {
@@ -148,10 +151,27 @@ function makeTutorialOnBeat(
     // the resolver exists. Hold here with NO timeout until the player presses Continue (which strips
     // the button and resolves this promise via the story component handler). Only register when we
     // actually spoke, so a silent beat never leaves a dangling resolver.
-    const wait = registerTutorialContinue(ev.session.userId);
-    await wait;
+    await (remote ? remote.pressed() : registerTutorialContinue(ev.session.userId));
     await ev.reanchor(); // only AFTER Continue: pull the board back below the lines
   };
+}
+
+/**
+ * Gives a story battle loaded from storage back its callbacks (end of battle, tutorial chatter), which
+ * cannot be stored. Only needed where each button press is handled by a fresh process.
+ */
+export function hydrateStorySession(
+  ctx: AppContext,
+  session: Session,
+  interaction: MessageComponentInteraction,
+): void {
+  const dm = dmFrom(interaction, ctx.log);
+  session.onStoryEnd = makeOnStoryEnd(ctx, dm);
+  const player = ctx.repo.get(session.userId);
+  if (player.story && !player.story.caveWon && session.boardMessageId) {
+    session.dm = buildBattleDm(dm, session.userId, player);
+    session.onBeat = makeTutorialOnBeat(ctx, dm, player);
+  }
 }
 
 /**

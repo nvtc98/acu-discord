@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "public",
+  "regions": ["iad1"],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 300,
+      "includeFiles": "{assets/fonts,assets/frames,assets/portraits,build-assets,src/data}/**",
+      "excludeFiles": "assets/cards/**"
+    }
+  },
+  "crons": [{ "path": "/api/cron", "schedule": "0 20 * * *" }]
+}

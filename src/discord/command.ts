@@ -14,6 +14,13 @@ import type { Logger } from "../log/logger";
 import type { ImageRenderer } from "../render/renderer";
 import type { Rng } from "../util/rng";
 
+/** How the in-battle tutorial waits for its "Continue" button when the press may land in another process. */
+export interface ContinueGate {
+  /** Call before the button can be pressed; `pressed()` resolves on the press (or a time limit). */
+  register(userId: string): Promise<{ pressed(): Promise<void> }>;
+  resolve(userId: string): Promise<void>;
+}
+
 export interface AppContext {
   repo: PlayerRepo;
   /** The full card pool (all factions). Used by the engine/battle layer to assemble opponent decks. */
@@ -29,6 +36,8 @@ export interface AppContext {
   /** Null when image rendering is unavailable; commands then fall back to text embeds. */
   images: ImageRenderer | null;
   log: Logger;
+  /** Unset in the long-running bot, which waits in memory. */
+  continueGate?: ContinueGate;
 }
 
 export interface Command {

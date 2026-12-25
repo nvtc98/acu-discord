@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { ASSETS_DIR } from "../paths";
 import { MessageFlags, type MessageComponentInteraction } from "discord.js";
 import { type Difficulty } from "../engine/ai";
 import { advanceAiBeats, type AiPlayback } from "../engine/ai-playback";
@@ -209,7 +209,7 @@ export const MAX_LOG_LINES = 14;
 
 // The opponent portrait library (mtime-cached, downscaled to 640), pointed at assets/portraits.
 const portraitLib = new ArtLibrary(
-  join(fileURLToPath(new URL("../../assets", import.meta.url)), "portraits"),
+  join(ASSETS_DIR, "portraits"),
 );
 
 /** How long each beat of the opponent's animated turn lingers so the player can read it. */

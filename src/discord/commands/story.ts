@@ -12,8 +12,8 @@ import {
   type ModalSubmitInteraction,
   type User,
 } from "discord.js";
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { ASSETS_DIR } from "../../paths";
 import { createPlayer, type Player } from "../../game/player";
 import { ArtLibrary } from "../../render/art";
 import { applyAction, currentView, ensureStory } from "../../story/engine";
@@ -175,6 +175,14 @@ function asDmChannel(raw: RawDmChannel, log: Logger): DmChannel {
  * the durable record; this map mirrors it so one call site clears whichever currently holds buttons.
  */
 const liveGateMessages = new Map<string, string>();
+
+/** Read and restore the tracker for one user, for a bot that does not keep its memory between requests. */
+export const getLiveGate = (userId: string): string | undefined =>
+  liveGateMessages.get(userId);
+export function setLiveGate(userId: string, messageId: string | null): void {
+  if (messageId === null) liveGateMessages.delete(userId);
+  else liveGateMessages.set(userId, messageId);
+}
 
 /** Test seam: clear the process-local live-message tracker so one test's ids don't leak into another. */
 export function resetLiveGateMessages(): void {
@@ -346,7 +354,7 @@ async function imageFor(
 
 // Portrait assets (the inside man etc.) live in assets/portraits; mtime-cached, downscaled to 640.
 const portraitLib = new ArtLibrary(
-  join(fileURLToPath(new URL("../../../assets", import.meta.url)), "portraits"),
+  join(ASSETS_DIR, "portraits"),
 );
 
 /** Loads a portrait asset and returns it as a PNG buffer for the embed image, or null when missing. */
@@ -559,7 +567,8 @@ export const storyCommand: Command = {
     // ack by stripping the button off this message. A press with no parked resolver (stale/duplicate,
     // or a leftover Continue pressed after a resume) is a benign no-op: still ack + strip, do nothing.
     if (nodeId === "tut" && kind === "continue") {
-      resolveTutorialContinue(user.id);
+      if (ctx.continueGate) await ctx.continueGate.resolve(user.id);
+      else resolveTutorialContinue(user.id);
       try {
         await interaction.update({ components: [] });
       } catch (error) {
@@ -687,7 +696,7 @@ export const storyCommand: Command = {
 };
 
 /** The DM channel a button/modal was sent on. Replies go back to the same DM. */
-function dmFrom(
+export function dmFrom(
   interaction: MessageComponentInteraction | ModalSubmitInteraction,
   log: Logger,
 ): DmChannel {

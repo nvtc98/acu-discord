@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { DATA_DIR } from "../paths";
 import type { CardDef, Faction, Rarity } from "../engine/types";
 import { cardFaction } from "../engine/abilities";
 import { parseAbility } from "./ability-parse";
@@ -40,7 +41,7 @@ export const slugify = (name: string): string =>
     .replace(/^-|-$/g, "");
 
 const entries = JSON.parse(
-  readFileSync(fileURLToPath(new URL("./cards.json", import.meta.url)), "utf8"),
+  readFileSync(join(DATA_DIR, "cards.json"), "utf8"),
 ) as Entry[];
 
 const seen = new Set<string>();

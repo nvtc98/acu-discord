@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { DATA_DIR } from "../paths";
 import { DECK_SIZE, type CardDef } from "../engine/types";
 import { CARD_INDEX } from "./cards";
 
@@ -81,7 +82,7 @@ export function validateNpcs(
 }
 
 const entries = JSON.parse(
-  readFileSync(fileURLToPath(new URL("./npcs.json", import.meta.url)), "utf8"),
+  readFileSync(join(DATA_DIR, "npcs.json"), "utf8"),
 ) as NPCDef[];
 
 validateNpcs(entries);
