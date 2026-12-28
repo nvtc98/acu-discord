@@ -135,7 +135,7 @@ export function homeView(home: Home, actions: HomeActions, error = ""): Child[] 
     alert.setAttribute("role", "alert");
     root.append(alert);
   }
-  root.append(el("div", "stage", choices(home, actions), features(home, actions)), tray(home, actions));
+  root.append(el("div", "middle", choices(home, actions), features(home, actions)), tray(home, actions));
   return [root];
 }
 

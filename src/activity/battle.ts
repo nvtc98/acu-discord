@@ -15,9 +15,12 @@ import {
 import * as api from "./api";
 import { describe, face, portrait, READABLE, TINY } from "./card";
 import { avatar, button, el } from "./dom";
+import { hasEffect, prepare } from "./effects";
+import type { Table } from "./cast";
 import { logEntry, note } from "./log";
 import { EASE, play, reduced, Sparks, still, wait } from "./motion";
 import { setHeat, sound, soundButton } from "./sound";
+import { Stage } from "./stage";
 import type { BattleReply, BattleStep, BattleView, CardView } from "./types";
 
 interface Spot {
@@ -61,6 +64,7 @@ export class Battle {
   private readonly pieces = new Map<number, Piece>();
   private readonly layer = el("div", "pieces");
   private readonly sparks = new Sparks();
+  private readonly stage = new Stage();
   private readonly board = el("div", "board");
   private readonly cells: HTMLElement[][] = [];
   private readonly lanes: HTMLButtonElement[] = [];
@@ -87,6 +91,17 @@ export class Battle {
   private inspectTimer = 0;
   /** The last entry of the log when the player's turn began. */
   private turnMark: Element | null = null;
+  /** What the effects of single cards may see and touch. */
+  private readonly table: Table = {
+    stage: this.stage,
+    actor: (uid) => this.pieces.get(uid),
+    at: ({ el }) => this.place(el),
+    cell: (lane, cell) => this.place(this.cells[lane][cell]),
+    deck: (seat) => this.pile(seat, seat === "bottom" ? this.hud.myDeck : this.hud.foeDeck),
+    hand: (seat) => (seat === "bottom" ? this.centre(this.hand) : this.pile(seat, this.hud.foeHand)),
+    mark: () => this.centre(this.meter.querySelector(".mark")!),
+    say: (text, at, kind) => this.float(text, at, kind),
+  };
 
   constructor(
     reply: BattleReply,
@@ -150,7 +165,9 @@ export class Battle {
       this.log,
       el("div", "controls", this.endButton, el("div", "small", this.undoButton, this.forfeitButton, soundButton(), leave)),
       this.hand,
+      this.stage.behind,
       this.layer,
+      this.stage.front,
       this.sparks.canvas,
       this.banner,
       this.inspector,
@@ -198,6 +215,7 @@ export class Battle {
     this.root.style.setProperty("--ch", `${ch}px`);
     this.root.style.setProperty("--gap", `${gap}px`);
     this.sparks.resize(w, h);
+    this.stage.resize(w, h);
     this.settle(0);
   }
 
@@ -206,6 +224,17 @@ export class Battle {
     const a = target.getBoundingClientRect();
     const b = this.root.getBoundingClientRect();
     return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2 };
+  }
+
+  private place(target: Element) {
+    const { width: w, height: h } = target.getBoundingClientRect();
+    return { ...this.centre(target), w, h };
+  }
+
+  /** Where a side's deck or hand is counted; its picture, where a phone has no room for the count. */
+  private pile(seat: Seat, count: HTMLElement): { x: number; y: number } {
+    const side = seat === "bottom" ? this.me : this.foe;
+    return this.centre(count.offsetParent ? count : side.querySelector(".avatar")!);
   }
 
   private spot(x: number, y: number, rot = 0, scale = 1): Spot {
@@ -597,23 +626,38 @@ export class Battle {
   }
 
   private async showStep({ events, view }: BattleStep): Promise<void> {
+    const effects = prepare(this.table, events, this.view, view);
     for (const event of events) {
       const line = logEntry(event);
       if (line) this.write(line);
-      if (event.type === "ability") {
+      if (event.type === "ability" && !hasEffect(event.card.id)) {
         sound("ability");
         this.glow(event.card.id, event.seat);
       }
     }
-    const shifts = events.filter((e) => e.type === "tide_shifted");
-    if (shifts.length) await this.clash();
-    await this.change(view);
-    if (shifts.length) {
-      const pull = shifts.reduce((sum, e) => sum + (e.type === "tide_shifted" ? e.rawDelta : 0), 0);
-      if (pull) sound(pull > 0 ? "tide-good" : "tide-bad");
-      if (pull) this.float(String(Math.abs(pull)), this.centre(this.meter.querySelector(".mark")!), pull > 0 ? "gain big" : "loss big");
-      await wait(520);
+    // The first pull is the turn's own; any others come from abilities.
+    const [turn, ...more] = events.filter((e) => e.type === "tide_shifted");
+    let read: Promise<void> | undefined;
+    if (turn) {
+      await effects.early();
+      await this.clash();
+      read = this.pull(turn.rawDelta, turn.balance);
     }
+    await effects.late();
+    if (more.length) read = this.pull(more.reduce((sum, e) => sum + e.rawDelta, 0), view.balance);
+    await this.change(view, effects.leaving);
+    await Promise.all([read, effects.over()]);
+  }
+
+  /** Moves the meter and says by how much. Resolves when there was time to read it. */
+  private pull(by: number, balance: number): Promise<void> {
+    this.view = { ...this.view, balance };
+    this.showNumbers();
+    if (by) {
+      sound(by > 0 ? "tide-good" : "tide-bad");
+      this.float(String(Math.abs(by)), this.centre(this.meter.querySelector(".mark")!), by > 0 ? "gain big" : "loss big");
+    }
+    return wait(520);
   }
 
   /** The end of a turn: both boards flare before the meter moves. */
@@ -630,8 +674,11 @@ export class Battle {
         void play(piece.body, [{ boxShadow: "0 0 0 0 #f3d48b" }, { boxShadow: "0 0 26px 6px #f3d48b", filter: "brightness(1.4)" }, { boxShadow: "0 0 0 0 #f3d48b00" }], { duration: 620 });
   }
 
-  /** Moves the table from the current view to `next`: losses, shoves, moves between lanes, arrivals. */
-  private async change(next: BattleView): Promise<void> {
+  /**
+   * Moves the table from the current view to `next`: losses, shoves, moves between lanes, arrivals.
+   * Cards in `leaving` are already on their way out by an effect of their own.
+   */
+  private async change(next: BattleView, leaving?: Map<number, Promise<void>>): Promise<void> {
     const places = (view: BattleView) => {
       const map = new Map<number, { lane: number; cell: number; card: CardView }>();
       view.lanes.forEach((cells, lane) => cells.forEach((card, cell) => card && map.set(card.uid, { lane, cell, card })));
@@ -653,6 +700,11 @@ export class Battle {
       if (now.has(uid) || nextHand.has(uid)) continue;
       const piece = this.pieces.get(uid);
       if (!piece) continue;
+      const exit = leaving?.get(uid);
+      if (exit) {
+        jobs.push(exit.then(() => this.drop(piece)));
+        continue;
+      }
       const way = at.cell === 0 && slid(at.lane, -1) ? -1 : at.cell === 2 && slid(at.lane, 1) ? 1 : 0;
       if (way) jobs.push(this.fall(piece, way, 380, 0));
       else {
@@ -663,7 +715,7 @@ export class Battle {
     for (const card of this.view.me.hand)
       if (!nextHand.has(card.uid) && !now.has(card.uid)) {
         const piece = this.pieces.get(card.uid);
-        if (piece) jobs.push(this.shatter(piece));
+        if (piece) jobs.push(leaving?.get(card.uid)?.then(() => this.drop(piece)) ?? this.shatter(piece));
       }
     if (broken) await wait(200);
 

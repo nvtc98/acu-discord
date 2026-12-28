@@ -218,13 +218,109 @@ export class Score {
         [62, 61, 57, 53, 50].forEach((note, i) => this.bell(at + i * 0.26, note, 2.2, 0.12, out, false));
         this.drum(at + 1.05, 0.5, out, 90);
         break;
+
+      // The abilities of single cards, in time with src/activity/effects-*.ts.
+      case "ocean-eyes":
+        this.hiss(at + 0.08, "bandpass", 500, 1700, 0.34, 0.22, out, 0.2);
+        this.drum(at + 0.41, 0.8, out, 130);
+        this.hiss(at + 0.41, "lowpass", 5200, 380, 0.6, 0.75, out, 0.008);
+        this.hiss(at + 0.46, "highpass", 3200, 6500, 0.5, 0.14, out, 0.05);
+        [0.68, 0.74, 0.79, 0.86, 0.92].forEach((late, i) => this.tone(at + late, "sine", 260 + i * 70, 620 + i * 120, 0.07, 0.13, out));
+        this.bell(at + 1.04, 81, 0.8, 0.07, out);
+        break;
+      case "astral-eyes":
+        [0, 0.05, 0.09, 0.15, 0.2].forEach((late, i) => this.tone(at + late, "square", [880, 220, 1320, 330, 990][i], [440, 660, 330, 990, 220][i], 0.045, 0.07, out));
+        this.tone(at + 0.27, "triangle", 300, 1250, 0.3, 0.16, out);
+        [86, 90, 93, 98].forEach((note, i) => this.bell(at + 0.64 + i * 0.05, note, 0.45, 0.075, out, false));
+        break;
+      case "evil-eyes":
+        this.tone(at, "sawtooth", 46, 98, 0.75, 0.2, out, 0.3);
+        this.tone(at, "sine", 311, 293, 0.8, 0.07, out, 0.25);
+        this.hiss(at + 0.3, "bandpass", 350, 3000, 0.36, 0.4, out, 0.26, 1.6);
+        this.drum(at + 0.66, 0.8, out, 105);
+        this.hiss(at + 0.66, "lowpass", 2400, 260, 0.48, 0.35, out);
+        break;
+      case "gentle-eyes":
+        [69, 74, 76, 81, 85, 88].forEach((note, i) => this.bell(at + i * 0.085, note, 1.1, 0.055, out));
+        this.hiss(at + 0.35, "bandpass", 1800, 3600, 0.6, 0.07, out, 0.3);
+        break;
+      case "stella-eyes":
+        this.hiss(at, "bandpass", 260, 1500, 0.46, 0.4, out, 0.38);
+        this.bell(at + 0.4, 74, 0.5, 0.08, out);
+        this.tone(at + 0.5, "sawtooth", 1100, 170, 0.26, 0.12, out, 0.05);
+        this.drum(at + 0.74, 1.1, out, 170);
+        this.hiss(at + 0.74, "lowpass", 4600, 260, 0.4, 0.6, out);
+        this.bell(at + 0.75, 62, 1, 0.1, out);
+        break;
+      case "wicked-eyes":
+        this.tone(at, "sine", 130, 330, 0.55, 0.26, out, 0.16);
+        this.tone(at + 0.45, "sine", 340, 98, 0.66, 0.24, out, 0.1);
+        this.tone(at + 0.46, "triangle", 512, 148, 0.6, 0.05, out, 0.12);
+        this.hiss(at, "lowpass", 380, 900, 1, 0.24, out, 0.4);
+        [0.3, 0.38, 0.52, 0.61, 0.7].forEach((late, i) => this.tone(at + late, "sine", 300 + i * 60, 700 + i * 90, 0.06, 0.07, out));
+        break;
+      case "ancient-eyes":
+        [62, 69].forEach((note, i) => this.bell(at + i * 0.1, note, 0.6, 0.06, out, false));
+        this.hiss(at, "bandpass", 700, 1500, 0.3, 0.09, out, 0.1);
+        break;
+      case "apex-eyes":
+        [0.02, 0.06, 0.1].forEach((late) => this.hiss(at + late, "bandpass", 3600, 900, 0.11, 0.3, out, 0.01, 1.5));
+        this.tone(at, "sawtooth", 105, 58, 0.3, 0.14, out, 0.04);
+        break;
+      case "chronos-eyes":
+        [0, 0.08, 0.15, 0.21, 0.26].forEach((late, i) => this.tone(at + late, "square", i % 2 ? 1500 : 1900, 1100, 0.022, 0.09, out));
+        this.bell(at + 0.28, 57, 0.6, 0.07, out, false);
+        break;
+      case "cosmic-eyes":
+        this.tone(at, "sine", 220, 660, 0.3, 0.1, out, 0.1);
+        [81, 88].forEach((note, i) => this.bell(at + 0.24 + i * 0.05, note, 0.5, 0.05, out, false));
+        break;
+      case "glacial-eyes":
+        this.hiss(at, "highpass", 5200, 8000, 0.2, 0.1, out, 0.08);
+        [95, 100, 98, 103].forEach((note, i) => this.bell(at + 0.2 + i * 0.028, note, 0.3, 0.045, out, false));
+        break;
+      case "goliath-eyes":
+        this.tone(at, "sawtooth", 38, 74, 0.34, 0.2, out, 0.16);
+        this.drum(at + 0.25, 0.6, out, 92);
+        this.hiss(at + 0.25, "lowpass", 1300, 200, 0.26, 0.3, out);
+        break;
+      case "moonlit-eyes":
+        [77, 84, 89].forEach((note, i) => this.bell(at + i * 0.12, note, 0.8, 0.05, out));
+        break;
+      case "nexus-eyes":
+        this.hiss(at, "bandpass", 2600, 4600, 0.2, 0.2, out, 0.01, 2.5);
+        this.tone(at, "sawtooth", 170, 340, 0.2, 0.06, out);
+        this.bell(at + 0.24, 74, 0.6, 0.08, out, false);
+        break;
+      case "phantom-eyes":
+        this.hiss(at, "bandpass", 420, 1900, 0.42, 0.26, out, 0.2, 2.2);
+        this.tone(at, "sine", 440, 311, 0.42, 0.06, out, 0.14);
+        break;
+      case "starlit-eyes":
+        [96, 93, 89, 86, 81].forEach((note, i) => this.bell(at + 0.04 + i * 0.055, note, 0.45, 0.045, out, false));
+        break;
+      case "sunlit-eyes":
+        this.hiss(at, "lowpass", 700, 3200, 0.32, 0.32, out, 0.14);
+        [62, 66, 69].forEach((note) => this.bell(at + 0.2, note, 0.7, 0.05, out, false));
+        break;
+      case "venom-eyes":
+        [0, 0.07, 0.15].forEach((late, i) => this.tone(at + late, "sine", 190 + i * 45, 90 + i * 20, 0.1, 0.13, out));
+        this.hiss(at + 0.05, "bandpass", 1500, 600, 0.3, 0.08, out, 0.06, 2);
+        break;
     }
   }
 }
 
+export type EternalSound = "ocean-eyes" | "astral-eyes" | "evil-eyes" | "gentle-eyes" | "stella-eyes" | "wicked-eyes";
+export type BargainSound =
+  | "ancient-eyes" | "apex-eyes" | "chronos-eyes" | "cosmic-eyes" | "glacial-eyes" | "goliath-eyes"
+  | "moonlit-eyes" | "nexus-eyes" | "phantom-eyes" | "starlit-eyes" | "sunlit-eyes" | "venom-eyes";
+/** Cards with a sound and an effect of their own, by card id. */
+export type CardSound = EternalSound | BargainSound;
+
 export type Sound =
   | "click" | "pick" | "back" | "draw" | "reveal" | "land" | "ram" | "knock" | "fall" | "shatter"
-  | "ability" | "my-turn" | "foe-turn" | "tide-good" | "tide-bad" | "won" | "lost";
+  | "ability" | "my-turn" | "foe-turn" | "tide-good" | "tide-bad" | "won" | "lost" | CardSound;
 
 const hertz = (note: number): number => 440 * 2 ** ((note - 69) / 12);
 
