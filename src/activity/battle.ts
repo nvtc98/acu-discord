@@ -13,7 +13,7 @@ import {
   type Seat,
 } from "../engine/types";
 import * as api from "./api";
-import { describe, face, portrait } from "./card";
+import { describe, face, portrait, READABLE, TINY } from "./card";
 import { avatar, button, el } from "./dom";
 import { logEntry, note } from "./log";
 import { EASE, play, reduced, Sparks, still, wait } from "./motion";
@@ -46,10 +46,6 @@ const towards = (seat: Seat): number => (seat === "bottom" ? -1 : 1);
 const transform = (s: Spot): string =>
   `translate3d(${s.x}px, ${s.y}px, 0) rotate(${s.rot}deg) scale(${s.scale})`;
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
-/** Narrower than this, in pixels, a drawn card's rules cannot be read, so it takes the simpler face with larger letters. */
-const READABLE = 150;
-/** Below this width the rules would hide the art and still be too small to read. */
-const TINY = 76;
 const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
 export interface BattleExits {

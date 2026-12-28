@@ -1,6 +1,7 @@
 /** What the Activity page and its API say to each other. */
 import type { Difficulty } from "../engine/ai";
 import type { CardDef, GameEvent, LaneIndex, Seat } from "../engine/types";
+import type { GrantResult, OwnedCard } from "../game/player";
 import type { Outcome } from "../game/rewards";
 
 /** The person who opened the page. */
@@ -14,6 +15,9 @@ export interface ActivityPlayer {
   losses: number;
   owned: number;
   collectible: number;
+  /** Every card they own, by id: its variants, and the one it shows. */
+  cards: Record<string, OwnedCard>;
+  daily: "ready" | "claimed" | "locked" | "complete";
   /** The player's own cards they would battle with. */
   deck: { def: CardDef; variant: string }[];
   /** How many borrowed guest cards would fill the rest of the deck. */
@@ -84,3 +88,25 @@ export type BattleRequest =
   | { action: "start"; mode: "practice"; difficulty: Difficulty }
   | { action: "play"; battle: string; uid: number; lane: LaneIndex }
   | { action: "end" | "reset" | "forfeit"; battle: string };
+
+/** What a player can do between battles. */
+export type ManageRequest =
+  | { action: "daily" | "buy-card" }
+  | { action: "buy-variant" | "use-variant"; card: string; variant: string }
+  | { action: "set-deck"; cards: string[] };
+
+/** A card received from a pack or the shop. */
+export interface Granted {
+  def: CardDef;
+  kind: GrantResult["kind"];
+  variant: string;
+  /** Gold given instead, when they already had every variant. */
+  refund: number;
+}
+
+export interface ManageReply {
+  player: ActivityPlayer;
+  granted: Granted[];
+  /** True when the story went on because of this; its next scene waits in the chat. */
+  storyMoved: boolean;
+}

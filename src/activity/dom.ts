@@ -27,3 +27,11 @@ export function avatar(name: string, url: string | null): HTMLElement {
   image.src = url;
   return image;
 }
+
+/** Draws something anew, and gives the focus back to what stands where it was. */
+export function keepFocus(root: ParentNode, draw: () => void): void {
+  const held = document.activeElement as HTMLElement | null;
+  const key = held && root.contains(held) ? held.dataset.key : undefined;
+  draw();
+  if (key && !held!.isConnected) root.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus();
+}

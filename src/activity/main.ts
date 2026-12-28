@@ -1,7 +1,10 @@
 /** The page inside Discord: asks Discord who is playing, then lets them battle. */
 import { DiscordSDK } from "@discord/embedded-app-sdk";
+import { DAILY_COINS } from "../game/gacha";
 import * as api from "./api";
 import { Battle } from "./battle";
+import { keepFocus } from "./dom";
+import { openCard, openCards, openDeck, openReceived, openShop, type Game } from "./panels";
 import { listenForSound } from "./sound";
 import type { BattleReply, Home } from "./types";
 import { homeView, messageView } from "./view";
@@ -26,29 +29,81 @@ async function signIn(): Promise<Home> {
   return api.signIn(code);
 }
 
+/** Words fit for the player. A session that ran out starts over. */
+function explain(failure: unknown): string {
+  if (failure instanceof api.ApiError) {
+    if (failure.status === 401) location.reload();
+    return failure.message;
+  }
+  console.error(failure);
+  return "Could not reach the game. Try again.";
+}
+
 function showHome(home: Home, error = ""): void {
-  const begin = (request: Parameters<typeof api.battle>[0]) => async () => {
-    for (const control of app.querySelectorAll("button")) control.disabled = true;
+  let busy = false;
+  /** One request at a time; its failure is shown on the first screen. */
+  const attempt = (work: () => Promise<void>) => async () => {
+    if (busy) return;
+    busy = true;
+    app.setAttribute("aria-busy", "true");
     try {
-      showBattle(await api.battle(request), home, request);
+      await work();
     } catch (failure) {
-      if (failure instanceof api.ApiError && failure.status === 401) return location.reload();
-      console.error(failure);
-      showHome(home, failure instanceof api.ApiError ? failure.message : "Could not reach the game. Try again.");
+      draw(explain(failure));
+    } finally {
+      busy = false;
+      app.removeAttribute("aria-busy");
     }
   };
-  app.className = "";
-  app.replaceChildren(
-    ...homeView(
-      home,
-      {
-        resume: () => showBattle({ battle: home.battle!, steps: [], result: null }, home),
-        story: () => void begin({ action: "start", mode: "story" })(),
-        practice: (difficulty) => void begin({ action: "start", mode: "practice", difficulty })(),
-      },
-      error,
-    ),
-  );
+  const begin = (request: Parameters<typeof api.battle>[0]) =>
+    void attempt(async () => showBattle(await api.battle(request), home, request))();
+
+  const game: Game = {
+    player: () => home.player,
+    async send(request) {
+      const reply = await api.manage(request).catch((failure) => {
+        throw new Error(explain(failure));
+      });
+      home = { ...home, player: reply.player };
+      draw();
+      return reply;
+    },
+  };
+  const claim = attempt(async () => {
+    const reply = await api.manage({ action: "daily" });
+    home = { ...home, player: reply.player };
+    draw();
+    const refunded = reply.granted.reduce((sum, card) => sum + card.refund, 0);
+    openReceived(game, "Your daily pack", reply, `+${DAILY_COINS + refunded} gold`);
+  });
+
+  const draw = (error = "") => {
+    const scrolled = app.querySelector(".strip")?.scrollLeft ?? 0;
+    app.className = "at-home";
+    keepFocus(app, () =>
+      app.replaceChildren(
+        ...homeView(
+          home,
+          {
+            resume: () => showBattle({ battle: home.battle!, steps: [], result: null }, home),
+            story: () => begin({ action: "start", mode: "story" }),
+            practice: (difficulty) => begin({ action: "start", mode: "practice", difficulty }),
+            open: (feature) => {
+              if (feature === "daily") void claim();
+              else if (feature === "shop") openShop(game);
+              else if (feature === "deck") openDeck(game);
+              else openCards(game, feature);
+            },
+            inspect: (id) => openCard(game, home.player.deck.find((card) => card.def.id === id)!.def),
+          },
+          error,
+        ),
+      ),
+    );
+    const strip = app.querySelector(".strip");
+    if (strip) strip.scrollLeft = scrolled;
+  };
+  draw(error);
 }
 
 async function refresh(): Promise<void> {

@@ -10,6 +10,8 @@ import type {
   BattleView,
   CardView,
   Home,
+  ManageReply,
+  ManageRequest,
 } from "../activity/types";
 import { CARDS, CARD_INDEX, COLLECTIBLE_CARDS, COLLECTIBLE_CARD_INDEX } from "../data/cards";
 import { DEFAULT_VARIANT } from "../data/variants";
@@ -45,32 +47,25 @@ import {
   variantsOf,
 } from "../game/battle";
 import { opponentDeck, resolveDeck } from "../game/deck";
+import { todayKey } from "../game/gacha";
 import { hasPlayed, type Player } from "../game/player";
 import { applyBattleResult, type Outcome } from "../game/rewards";
 import type { Logger } from "../log/logger";
 import { resolveStoryBattle } from "../story/engine";
 import type { Rng } from "../util/rng";
+import { dailyState, isManageRequest, manage } from "./activity-player";
 import type { ActivityUser } from "./activity-token";
 import { PgPlayerRepo } from "./pg-repo";
+import { Refusal } from "./refusal";
 import type { Sql } from "./sql";
 import { acquireUserLock, deleteSession, loadSession, saveSession } from "./stores";
-
-/** A request that cannot be carried out; `status` is the HTTP status that says so. */
-export class Refusal extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 const LANES: readonly LaneIndex[] = [0, 1, 2];
 const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard"];
 /** Long enough for the slowest move, short enough that a crashed request does not block for long. */
 const LOCK_SECONDS = 30;
 
-function describePlayer(user: ActivityUser, player: Player, rng: Rng): ActivityPlayer {
+function describePlayer(user: ActivityUser, player: Player, rng: Rng, today: string): ActivityPlayer {
   // Guests are drawn at random for each battle, so only their number means anything here.
   const { cards, guests } = resolveDeck(player, COLLECTIBLE_CARDS, CARD_INDEX, rng);
   const variants = variantsOf(player);
@@ -83,6 +78,8 @@ function describePlayer(user: ActivityUser, player: Player, rng: Rng): ActivityP
     losses: player.losses,
     owned: Object.keys(player.cards).filter((id) => COLLECTIBLE_CARD_INDEX.has(id)).length,
     collectible: COLLECTIBLE_CARDS.length,
+    cards: player.cards,
+    daily: dailyState(player, today),
     deck: cards
       .slice(0, cards.length - guests.length)
       .map((def) => ({ def, variant: variants[def.id] || DEFAULT_VARIANT })),
@@ -148,10 +145,13 @@ const visible = (events: readonly GameEvent[]): GameEvent[] =>
 export function createBattles(options: {
   sql: Sql;
   log: () => Logger;
+  /** Decides when a new day, and so a new daily pack, begins. */
+  timezone: string;
   rng?: Rng;
   lockWaitMs?: number;
 }) {
   const { sql } = options;
+  const today = () => todayKey(new Date(), options.timezone);
   const rng = options.rng ?? Math.random;
 
   async function withLock<T>(userId: string, work: () => Promise<T>): Promise<T> {
@@ -334,16 +334,25 @@ export function createBattles(options: {
     await repo.load([user.id]);
     const player = repo.get(user.id);
     const battle = await current(player, user);
-    return { player: describePlayer(user, player, rng), battle: battle && viewOf(battle) };
+    return { player: describePlayer(user, player, rng, today()), battle: battle && viewOf(battle) };
   }
 
-  async function act(user: ActivityUser, request: BattleRequest): Promise<Home | BattleReply> {
+  async function act(
+    user: ActivityUser,
+    request: BattleRequest | ManageRequest,
+  ): Promise<Home | BattleReply | ManageReply> {
     if (request.action === "home") return withLock(user.id, () => home(user));
     return withLock(user.id, async () => {
       const log = options.log();
       const repo = new PgPlayerRepo(sql);
       await repo.load([user.id]);
       const player = repo.get(user.id);
+      if (isManageRequest(request)) {
+        const done = manage(player, user, request, { rng, today: today(), log });
+        await repo.save(player);
+        await log.flush();
+        return { player: describePlayer(user, player, rng, today()), ...done };
+      }
       let session = await current(player, user);
       const events: GameEvent[] = [];
       let steps: BattleStep[];

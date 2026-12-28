@@ -1,7 +1,7 @@
 /** How a card looks. The stylesheet swaps the drawn frame for larger letters where a card is small. */
 import { cardFaction, cardText } from "../engine/abilities";
 import type { CardDef } from "../engine/types";
-import { el } from "./dom";
+import { button, el } from "./dom";
 import type { CardView } from "./types";
 
 /** Ids of the cards that have artwork; filled in by the build (scripts/activity-assets.ts). */
@@ -18,6 +18,8 @@ function traits(id: string): (n: number) => number {
     return h % n;
   };
 }
+
+let eyes = 0;
 
 /** Cards without artwork get an eye of their own. Only numbers go into the markup. */
 function eye(id: string): SVGElement {
@@ -43,15 +45,17 @@ function eye(id: string): SVGElement {
       return `<circle cx="50" cy="60" r="${r}" fill="none" stroke="hsl(${second} 50% 60% / ${0.16 - i * 0.022})" stroke-width=".7" stroke-dasharray="${2 + t(14)} ${2 + t(7)}"/>`;
     })
     .join("");
+  // Of its own: a gradient shared with an eye that is hidden would not be drawn.
+  const key = eyes++;
   const holder = document.createElement("template");
   holder.innerHTML = `<svg class="art" viewBox="0 0 100 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
-      <radialGradient id="b-${hue}-${lid}" cx=".5" cy=".43" r=".8"><stop offset="0" stop-color="hsl(${hue} 45% 24%)"/><stop offset=".55" stop-color="hsl(${second} 45% 11%)"/><stop offset="1" stop-color="#07060a"/></radialGradient>
-      <radialGradient id="i-${hue}-${lid}"><stop offset="0" stop-color="hsl(${second} 90% 78%)"/><stop offset=".6" stop-color="hsl(${hue} 75% 50%)"/><stop offset="1" stop-color="hsl(${hue} 80% 18%)"/></radialGradient>
+      <radialGradient id="b-${key}" cx=".5" cy=".43" r=".8"><stop offset="0" stop-color="hsl(${hue} 45% 24%)"/><stop offset=".55" stop-color="hsl(${second} 45% 11%)"/><stop offset="1" stop-color="#07060a"/></radialGradient>
+      <radialGradient id="i-${key}"><stop offset="0" stop-color="hsl(${second} 90% 78%)"/><stop offset=".6" stop-color="hsl(${hue} 75% 50%)"/><stop offset="1" stop-color="hsl(${hue} 80% 18%)"/></radialGradient>
     </defs>
-    <rect width="100" height="140" fill="url(#b-${hue}-${lid})"/>${lashes}
+    <rect width="100" height="140" fill="url(#b-${key})"/>${lashes}
     <path d="M14 60Q50 ${60 - lid * 1.7} 86 60Q50 ${60 + lid * 1.7} 14 60Z" fill="#0b0910" stroke="hsl(${second} 45% 62%)" stroke-width="1.6"/>
-    <circle cx="50" cy="60" r="15.5" fill="url(#i-${hue}-${lid})"/>
+    <circle cx="50" cy="60" r="15.5" fill="url(#i-${key})"/>
     <path d="${spokes}" stroke="hsl(${second} 90% 82% / .55)" stroke-width="1"/>
     <g fill="#050407">${pupil}</g><circle cx="45" cy="54" r="2.2" fill="#fff" opacity=".8"/>
   </svg>`;
@@ -100,5 +104,35 @@ export function face(card: CardView): HTMLElement {
 
 export const describe = (card: CardView): string =>
   [`${card.def.name}, cost ${card.cost}, power ${card.power}.`, cardText(card.def)].join(" ").trim();
+
+/** A card that is not in a battle. */
+export const cardView = (def: CardDef, variant: string): CardView => ({
+  uid: 0, owner: "bottom", def, variant, cost: def.cost, power: def.power, lanes: [],
+});
+
+/** A card to press, for lists of cards. */
+export function cardButton(def: CardDef, variant: string, onClick: () => void): HTMLButtonElement {
+  const card = cardView(def, variant);
+  const node = button("", "piece card-button", onClick);
+  node.append(el("div", "body", face(card)));
+  node.setAttribute("aria-label", describe(card));
+  node.dataset.key = `card-${def.id}`;
+  return node;
+}
+
+/** Narrower than this, in pixels, a drawn card's rules cannot be read, so it takes the simpler face with larger letters. */
+export const READABLE = 150;
+/** Below this width the rules would hide the art and still be too small to read. */
+export const TINY = 76;
+
+/** Keeps the cards of a list on the face that suits their size. */
+export function fitCards(list: HTMLElement): void {
+  new ResizeObserver(() => {
+    const width = list.querySelector<HTMLElement>(".piece")?.offsetWidth;
+    if (!width) return;
+    list.classList.toggle("compact", width < READABLE);
+    list.classList.toggle("tiny", width < TINY);
+  }).observe(list);
+}
 
 export const portrait = (key: string) => `${GEN}/portraits/${key}.webp`;

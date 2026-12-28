@@ -4,6 +4,7 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promi
 import { join, parse } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { build } from "esbuild";
+import { COLLECTIBLE_CARDS } from "../src/data/cards";
 import { ASSETS_DIR } from "../src/paths";
 
 const PAGE = "public/activity";
@@ -60,7 +61,7 @@ export async function buildPageScript({ dev = false } = {}): Promise<void> {
     platform: "browser",
     format: "esm",
     target: "es2022",
-    define: { __ART__: JSON.stringify(art), __DEV__: String(dev) },
+    define: { __ART__: JSON.stringify(art), __CARDS__: JSON.stringify(COLLECTIBLE_CARDS), __DEV__: String(dev) },
   });
   const html = withVersions(await readFile("src/activity/index.html", "utf8"), {
     "/activity/main.js": await readFile(join(PAGE, "main.js")),

@@ -14,7 +14,7 @@ import { ensureStory } from "../src/story/engine";
 import { testSql } from "../tests/serverless-helpers";
 import { buildPageAssets, buildPageScript } from "./activity-page";
 
-const PORT = 3100;
+const PORT = Number(process.env.PORT ?? 3100);
 const IDS: Record<string, string> = { owner: "100000000000000001", duel: "100000000000000002", new: "100000000000000003" };
 /** About what a move takes in production, so that waiting shows here too. */
 const DELAY_MS = 250;
@@ -32,10 +32,11 @@ for (const who of ["owner", "duel"]) {
     const owned = player.cards[card.id];
     owned.active = owned.variants.at(-1)!;
   }
-  if (who === "duel") {
-    ensureStory(player, { cards: COLLECTIBLE_CARDS, cardIndex: COLLECTIBLE_CARD_INDEX, rng: Math.random });
-    player.story!.node = "cave_battle";
-  }
+  ensureStory(player, { cards: COLLECTIBLE_CARDS, cardIndex: COLLECTIBLE_CARD_INDEX, rng: Math.random });
+  // Opens the daily pack; the gold is enough to try the shop.
+  player.story!.starterClaimed = true;
+  player.coins = 320;
+  if (who === "duel") player.story!.node = "cave_battle";
   await repo.save(player);
 }
 

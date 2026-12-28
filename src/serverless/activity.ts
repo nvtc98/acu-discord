@@ -1,8 +1,9 @@
 /** The Discord Activity's API: signs the player in, then takes their moves. */
-import type { BattleRequest, SignIn } from "../activity/types";
-import { createBattles, Refusal } from "./activity-battle";
+import type { BattleRequest, ManageRequest, SignIn } from "../activity/types";
+import { createBattles } from "./activity-battle";
 import { issueToken, readToken, type ActivityUser } from "./activity-token";
 import { DbLogger } from "./db-logger";
+import { Refusal } from "./refusal";
 import { ensureSchema, type Sql } from "./sql";
 
 const API = "https://discord.com/api/v10";
@@ -33,11 +34,13 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
 export function createActivityHandler(options: ActivityOptions) {
   const { sql, clientId, clientSecret } = options;
   const request = options.fetch ?? fetch;
+  const timezone = options.timezone ?? "Asia/Ho_Chi_Minh";
   const battles = createBattles({
     sql,
+    timezone,
     rng: options.rng,
     lockWaitMs: options.lockWaitMs,
-    log: () => new DbLogger(sql, options.timezone ?? "Asia/Ho_Chi_Minh"),
+    log: () => new DbLogger(sql, timezone),
   });
   let schema: Promise<void> | null = null;
   const ready = () =>
@@ -117,7 +120,7 @@ export function createActivityHandler(options: ActivityOptions) {
       const user = readToken(clientSecret, body.token);
       if (!user) return fail(401, "signed out");
       await ready();
-      return json(await battles.act(user, body as BattleRequest));
+      return json(await battles.act(user, body as BattleRequest | ManageRequest));
     } catch (error) {
       if (error instanceof Refusal) return fail(error.status, error.message);
       throw error;

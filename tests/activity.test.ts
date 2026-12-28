@@ -9,7 +9,7 @@ import { readToken } from "../src/serverless/activity-token";
 import { COLLECTIBLE_CARD_INDEX } from "../src/data/cards";
 import { ensureStory } from "../src/story/engine";
 import { mulberry32 } from "../src/util/rng";
-import type { BattleReply, BattleView } from "../src/activity/types";
+import type { BattleReply, BattleView, ManageReply } from "../src/activity/types";
 import { testSql } from "./serverless-helpers";
 
 const USER = "123456789012345678";
@@ -108,29 +108,30 @@ describe("the Activity's sign-in", () => {
   });
 });
 
-describe("battles in the Activity", () => {
-  /** Signs in and returns a way to send moves. */
-  async function player(prepare?: (p: Player) => void) {
-    const { sql, handle } = await setup();
-    const read = async () => {
-      const repo = new PgPlayerRepo(sql);
-      await repo.load([USER]);
-      return { repo, player: repo.get(USER) };
-    };
-    if (prepare) {
-      const { repo, player } = await read();
-      prepare(player);
-      await repo.save(player);
-    }
-    const { token, ...home } = await (await handle(post(JSON.stringify({ code: "good" })))).json();
-    const send = (request: object) => handle(post(JSON.stringify({ token, ...request })));
-    const ask = async (request: object): Promise<BattleReply> => {
-      const response = await send(request);
-      if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
-      return response.json();
-    };
-    return { sql, home, send, ask, player: async () => (await read()).player };
+/** Signs in and returns a way to send moves. */
+async function player(prepare?: (p: Player) => void) {
+  const { sql, handle } = await setup();
+  const read = async () => {
+    const repo = new PgPlayerRepo(sql);
+    await repo.load([USER]);
+    return { repo, player: repo.get(USER) };
+  };
+  if (prepare) {
+    const { repo, player } = await read();
+    prepare(player);
+    await repo.save(player);
   }
+  const { token, ...home } = await (await handle(post(JSON.stringify({ code: "good" })))).json();
+  const send = (request: object) => handle(post(JSON.stringify({ token, ...request })));
+  const ask = async (request: object): Promise<BattleReply> => {
+    const response = await send(request);
+    if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+    return response.json();
+  };
+  return { sql, home, send, ask, player: async () => (await read()).player };
+}
+
+describe("battles in the Activity", () => {
   const atDuel = (p: Player) => {
     ensureStory(p, { cards: COLLECTIBLE_CARDS, cardIndex: COLLECTIBLE_CARD_INDEX, rng: Math.random });
     p.story!.node = "cave_battle";
@@ -235,6 +236,81 @@ describe("battles in the Activity", () => {
     const { send, sql } = await player();
     await acquireUserLock(sql, USER, 60);
     expect((await send({ action: "start", mode: "practice", difficulty: "easy" })).status).toBe(409);
+  });
+});
+
+describe("the Activity between battles", () => {
+  const started = (coins = 0, cards = 0) => (p: Player) => {
+    ensureStory(p, { cards: COLLECTIBLE_CARDS, cardIndex: COLLECTIBLE_CARD_INDEX, rng: Math.random });
+    p.story!.starterClaimed = true;
+    p.coins = coins;
+    for (const card of COLLECTIBLE_CARDS.slice(0, cards)) grantCard(p, card);
+  };
+  const first = COLLECTIBLE_CARDS[0];
+
+  it("gives the daily pack once a day", async () => {
+    const { home, send, player: stored } = await player(started());
+    expect(home.player.daily).toBe("ready");
+    const reply: ManageReply = await (await send({ action: "daily" })).json();
+    expect(reply.granted).toHaveLength(3);
+    expect(reply.storyMoved).toBe(false);
+    expect(reply.player).toMatchObject({ daily: "claimed", coins: 20, owned: 3 });
+    expect((await send({ action: "daily" })).status).toBe(409);
+    expect(await stored()).toMatchObject({ coins: 20 });
+    expect(Object.keys((await stored()).cards)).toHaveLength(3);
+  });
+
+  it("moves on a story that waits for the daily pack", async () => {
+    const { send, player: stored } = await player((p) => {
+      started()(p);
+      Object.assign(p.story!, { node: "victory_roster", awaitingDaily: true });
+    });
+    expect(await (await send({ action: "daily" })).json()).toMatchObject({ storyMoved: true });
+    expect((await stored()).story).toMatchObject({ node: "victory_daily_done", awaitingDaily: false });
+  });
+
+  it("keeps the daily pack closed, and stores nothing, before the story starts", async () => {
+    const { home, send, sql } = await player();
+    expect(home.player.daily).toBe("locked");
+    expect((await send({ action: "daily" })).status).toBe(409);
+    expect(await sql("SELECT id FROM players")).toEqual([]);
+  });
+
+  it("sells cards and variants for gold, and only while there is enough", async () => {
+    const { send, player: stored } = await player(started(140, 1));
+    expect((await send({ action: "buy-variant", card: first.id, variant: "red" })).status).toBe(200);
+    expect((await send({ action: "buy-variant", card: first.id, variant: "red" })).status).toBe(409);
+    expect((await stored()).cards[first.id]).toEqual({ variants: ["metal", "red"], active: "metal" });
+    const bought: ManageReply = await (await send({ action: "buy-card" })).json();
+    expect(bought.granted).toHaveLength(1);
+    expect(bought.player.coins).toBe(0);
+    expect((await send({ action: "buy-card" })).status).toBe(409);
+  });
+
+  it("shows a card in a variant the player owns, and in no other", async () => {
+    const { send, player: stored } = await player((p) => {
+      started(0, 1)(p);
+      grantCard(p, first);
+    });
+    expect((await send({ action: "use-variant", card: first.id, variant: "blue" })).status).toBe(200);
+    expect((await send({ action: "use-variant", card: first.id, variant: "red" })).status).toBe(409);
+    expect((await stored()).cards[first.id].active).toBe("blue");
+  });
+
+  it("saves a deck of 16 different owned cards, and nothing else", async () => {
+    const { send, player: stored } = await player(started(0, 18));
+    const ids = COLLECTIBLE_CARDS.map((c) => c.id);
+    const deck = ids.slice(2, 18);
+    expect((await send({ action: "set-deck", cards: deck })).status).toBe(200);
+    for (const cards of [ids.slice(0, 15), [...ids.slice(0, 15), ids[0]], [...ids.slice(0, 15), ids[30]], "x", [...ids.slice(0, 15), "constructor"]])
+      expect((await send({ action: "set-deck", cards })).status).toBe(400);
+    expect((await stored()).deck).toEqual(deck);
+  });
+
+  it("refuses cards and actions it does not know", async () => {
+    const { send } = await player(started(500, 1));
+    expect((await send({ action: "buy-variant", card: "nope", variant: "red" })).status).toBe(400);
+    expect((await send({ action: "buy-variant", card: first.id, variant: "gold" })).status).toBe(409);
   });
 });
 
