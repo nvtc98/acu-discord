@@ -1,5 +1,6 @@
 /** Builds what the Activity page needs into public/activity: the script, and small copies of art, frames and fonts. */
-import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, parse } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { build } from "esbuild";
@@ -34,6 +35,19 @@ export async function buildPageAssets(): Promise<void> {
     await copyFile(join(ASSETS_DIR, "fonts", font), join(GEN, "fonts", font));
 }
 
+/**
+ * Puts a fingerprint of the script and the styles in their addresses. Discord lets browsers keep both for four
+ * hours, whatever Vercel says, and an old script cannot talk to a newer server. It never keeps the page itself.
+ */
+export function withVersions(html: string, files: Record<string, string | Buffer>): string {
+  for (const [address, content] of Object.entries(files)) {
+    if (!html.includes(`"${address}"`)) throw new Error(`The page does not load ${address}`);
+    const version = createHash("sha256").update(content).digest("hex").slice(0, 12);
+    html = html.replace(`"${address}"`, `"${address}?v=${version}"`);
+  }
+  return html;
+}
+
 /** `dev` leaves out Discord's sign-in, for scripts/dev-activity.ts. */
 export async function buildPageScript({ dev = false } = {}): Promise<void> {
   const art = (await readdir(join(ASSETS_DIR, "cards"))).filter(isImage).map((file) => parse(file).name);
@@ -48,4 +62,9 @@ export async function buildPageScript({ dev = false } = {}): Promise<void> {
     target: "es2022",
     define: { __ART__: JSON.stringify(art), __DEV__: String(dev) },
   });
+  const html = withVersions(await readFile("src/activity/index.html", "utf8"), {
+    "/activity/main.js": await readFile(join(PAGE, "main.js")),
+    "/activity/style.css": await readFile(join(PAGE, "style.css")),
+  });
+  await writeFile("public/index.html", html);
 }
