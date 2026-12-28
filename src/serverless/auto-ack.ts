@@ -6,6 +6,7 @@ const METHODS = [
   "deferReply",
   "deferUpdate",
   "showModal",
+  "launchActivity",
   "respond",
   "editReply",
   "followUp",
@@ -86,7 +87,7 @@ export function autoAck(interaction: object, options: AutoAckOptions) {
     target.update = answering("update", (_kind, payload) => original.editReply(payload));
   for (const name of ["deferReply", "deferUpdate"])
     if (original[name]) target[name] = answering(name, async () => undefined);
-  for (const name of ["showModal", "respond"])
+  for (const name of ["showModal", "launchActivity", "respond"])
     if (original[name]) target[name] = answering(name, (_kind, payload) => original[name](payload));
   for (const name of ["editReply", "followUp", "deleteReply"])
     if (original[name])

@@ -4,6 +4,8 @@ import { createPlayer } from "../src/game/player";
 import { sessions, setBattleStepDelay } from "../src/discord/battle-session";
 import { resetLiveGateMessages, setStorySleep } from "../src/discord/commands/story";
 import { setFetchAvatar } from "../src/render/avatar";
+import { COLLECTIBLE_CARDS, COLLECTIBLE_CARD_INDEX } from "../src/data/cards";
+import { ensureStory } from "../src/story/engine";
 import { GATE } from "../src/story/prologue";
 import { createInteractionHandler } from "../src/serverless/handler";
 import { PgPlayerRepo } from "../src/serverless/pg-repo";
@@ -345,4 +347,66 @@ describe("a cold start", () => {
     await settle();
     expect(discord.calls.find((c) => c.path.endsWith("/callback"))?.body.type).toBe(4);
   });
+});
+
+describe("inviting the player to the Activity", () => {
+  const sendTo = async (body: unknown) => {
+    sessions.clear();
+    resetLiveGateMessages();
+    const { handle, settle } = handler({ activity: true });
+    await handle(signed(body));
+    await settle();
+  };
+  const callback = () => discord.calls.find((c) => c.path.endsWith("/callback"))!.body;
+  const invite = () =>
+    shown().find((p) => buttons(p).some((b) => b.custom_id === "activity:open"));
+
+  it("offers the game window for /battle, and still plays in chat on request", async () => {
+    await sendTo(command("battle", [{ name: "difficulty", type: 3, value: "hard" }]));
+    expect(await loadSession(sql, USER)).toBeNull();
+    const classic = buttons(invite()).find((b) => b.custom_id !== "activity:open");
+
+    await sendTo(press(classic.custom_id, "900000000000000500"));
+    expect(await errors()).toEqual([]);
+    expect((await loadSession(sql, USER))?.difficulty).toBe("hard");
+  });
+
+  it("opens the Activity on the press, without waiting for a busy player's lock", async () => {
+    await acquireUserLock(sql, USER, 60);
+    await sendTo(press("activity:open", "900000000000000500"));
+    expect(callback().type).toBe(12);
+    expect(await errors()).toEqual([]);
+  });
+
+  it("never defers the opening press, even when it arrives late", async () => {
+    await sendTo({ ...press("activity:open", "900000000000000500"), id: idMadeAt(Date.now() - 2000) });
+    expect(discord.calls.filter((c) => c.path.endsWith("/callback")).map((c) => c.body.type)).toEqual([12]);
+  });
+
+  it("offers the game window for the story's duel, which can still be fought in chat", async () => {
+    const repo = new PgPlayerRepo(sql);
+    await repo.load([USER]);
+    const p = repo.get(USER);
+    ensureStory(p, { cards: COLLECTIBLE_CARDS, cardIndex: COLLECTIBLE_CARD_INDEX, rng: Math.random });
+    Object.assign(p.story!, { node: "cave_battle", caveWon: true });
+    await repo.save(p);
+
+    await sendTo(command("story"));
+    const gate = shown().find((m) => buttons(m).some((b) => b.custom_id === "story:gate:resume"));
+    const [gateLive] = await sql<{ message_id: string }>("SELECT message_id FROM live_gates WHERE user_id = $1", [USER]);
+    await sendTo(press(buttons(gate)[0].custom_id, gateLive.message_id));
+    expect(invite()).toBeDefined();
+    expect(await loadSession(sql, USER)).toBeNull();
+
+    const classic = buttons(invite()).find((b) => b.custom_id !== "activity:open");
+    const inviteId = (await player()).story!.liveMessageId!;
+    await sendTo(press(classic.custom_id, inviteId));
+    expect(await errors()).toEqual([]);
+    expect((await loadSession(sql, USER))?.origin).toBe("story");
+
+    // An old invitation must not start a second duel.
+    const before = (await loadSession(sql, USER))!.id;
+    await sendTo(press(classic.custom_id, inviteId));
+    expect((await loadSession(sql, USER))!.id).toBe(before);
+  }, 30_000);
 });

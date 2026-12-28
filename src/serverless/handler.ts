@@ -17,6 +17,7 @@ import {
   COLLECTIBLE_CARD_INDEX,
 } from "../data/cards";
 import { sessions } from "../discord/battle-session";
+import { OPEN_ACTIVITY } from "../discord/activity-invite";
 import type { AppContext } from "../discord/command";
 import { getLiveGate, setLiveGate } from "../discord/commands/story";
 import { handleInteraction, reportInteractionError } from "../discord/dispatch";
@@ -46,6 +47,8 @@ export interface HandlerOptions {
   logContent: boolean;
   /** Loads the image renderer. Called once the acknowledgement timer runs, since loading takes a while. */
   images(): Promise<AppContext["images"]>;
+  /** Whether battles are offered in the Activity first. */
+  activity?: boolean;
   /** Keeps the function alive for work that outlasts the HTTP response. */
   waitUntil(work: Promise<unknown>): void;
   /** The function's time limit. */
@@ -190,6 +193,7 @@ export function createInteractionHandler(options: HandlerOptions) {
       rng: Math.random,
       timezone: options.timezone,
       images: null,
+      activity: options.activity,
       log,
       continueGate: dbContinueGate(sql, {
         deadline: () => started + maxDurationMs - WRAP_UP_MS,
@@ -197,6 +201,11 @@ export function createInteractionHandler(options: HandlerOptions) {
     };
     try {
       if (interaction.isAutocomplete()) return await handleInteraction(interaction, ctx);
+      if (data.data.custom_id === OPEN_ACTIVITY) {
+        // Needs no player data and cannot follow a deferral, so it goes before anything slow.
+        await handleInteraction(interaction, ctx);
+        return await ready(); // for the log
+      }
       await ready();
       ctx.images = await options.images();
       // The press that ends a tutorial wait must get through while the waiting request holds the lock.
@@ -245,14 +254,15 @@ export function createInteractionHandler(options: HandlerOptions) {
     const interaction = toInteraction(client, data);
     if (!interaction) return new Response("unsupported interaction", { status: 400 });
 
-    // A form cannot be opened after a deferral, and an autocomplete cannot be deferred at all.
-    const opensForm = /^story:[^:]+:input$/.test(data.data.custom_id ?? "");
+    // Neither a form nor the Activity can be opened after a deferral, and an autocomplete cannot be deferred at all.
+    const customId = data.data.custom_id ?? "";
+    const opens = customId === OPEN_ACTIVITY || /^story:[^:]+:input$/.test(customId);
     const age = started - interaction.createdTimestamp;
     if (age > ACK_AFTER_MS) console.warn(`Slow start: reached the bot ${age} ms after Discord sent it`);
     // Clamped, because the two clocks may disagree.
     const ackAfterMs = Math.min(ACK_AFTER_MS, Math.max(0, ACK_AFTER_MS - age));
     const ack = autoAck(interaction, {
-      afterMs: opensForm || interaction.isAutocomplete() ? undefined : ackAfterMs,
+      afterMs: opens || interaction.isAutocomplete() ? undefined : ackAfterMs,
       ephemeral: !isPublicReply(data),
     });
     const work = run(interaction, data, started)

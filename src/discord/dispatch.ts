@@ -1,5 +1,6 @@
 import { MessageFlags, type Interaction } from "discord.js";
 import { describeInteraction, instrument } from "../log/instrument";
+import { OPEN_ACTIVITY } from "./activity-invite";
 import type { AppContext } from "./command";
 import { commandMap } from "./commands";
 import { notifyInteractionError } from "./interaction-errors";
@@ -27,6 +28,8 @@ async function route(interaction: Interaction, ctx: AppContext): Promise<void> {
     await commandMap
       .get(interaction.commandName)
       ?.autocomplete?.(interaction, ctx);
+  } else if (interaction.isMessageComponent() && interaction.customId === OPEN_ACTIVITY) {
+    await interaction.launchActivity();
   } else if (interaction.isMessageComponent()) {
     const [name] = interaction.customId.split(":");
     await commandMap.get(name)?.component?.(interaction, ctx);

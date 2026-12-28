@@ -38,10 +38,12 @@ function deck(player: ActivityPlayer): HTMLElement {
     );
   const section = el("section", "", el("h2", "", "Your deck"));
   if (player.deck.length) section.append(list);
-  if (player.borrowed)
+  if (player.borrowed) {
+    const guests = `${player.borrowed} borrowed guest ${player.borrowed === 1 ? "card" : "cards"}`;
     section.append(
-      el("p", "note", `${player.borrowed} borrowed guest ${player.borrowed === 1 ? "card fills" : "cards fill"} the rest in battle.`),
+      el("p", "note", player.deck.length ? `In battle, ${guests} will fill the rest.` : `You have no cards yet, so you would battle with ${guests}.`),
     );
+  }
   return section;
 }
 
@@ -51,6 +53,7 @@ export function playerView(player: ActivityPlayer): Child[] {
     return [header, el("p", "note", "You haven't started yet. Use /story with the bot to get your first cards.")];
   return [
     header,
+    el("p", "note", "Battles are coming to this window. For now, choose “Play in chat” in your messages with the bot."),
     el(
       "dl",
       "stats",

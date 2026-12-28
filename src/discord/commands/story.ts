@@ -614,6 +614,20 @@ export const storyCommand: Command = {
       if (view.input) await interaction.showModal(nameModal(nodeId, view));
       return;
     }
+    if (kind === "chat") {
+      // The player turned down the Activity: fight this duel as images in the DM.
+      if (!currentView(player, storyContext(ctx)).battle) return;
+      await interaction.update({ components: [] });
+      await launchStoryBattle(
+        ctx,
+        user,
+        player,
+        dmFrom(interaction, ctx.log),
+        avatarUrlOf(interaction),
+        true,
+      );
+      return;
+    }
     if (kind !== "c") return;
 
     const result = applyAction(

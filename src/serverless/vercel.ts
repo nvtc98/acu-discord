@@ -39,6 +39,8 @@ export function POST(request: Request): Promise<Response> {
     timezone: timezone(),
     logContent: logContent(),
     images: () => (images ??= createImages()),
+    // The Activity cannot sign anyone in without this, so there is nothing to offer.
+    activity: Boolean(process.env.DISCORD_CLIENT_SECRET?.trim()),
     waitUntil,
   });
   return handler(request);

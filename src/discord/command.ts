@@ -36,6 +36,8 @@ export interface AppContext {
   /** Null when image rendering is unavailable; commands then fall back to text embeds. */
   images: ImageRenderer | null;
   log: Logger;
+  /** True where the Activity is available: battles are then offered there first. */
+  activity?: boolean;
   /** Unset in the long-running bot, which waits in memory. */
   continueGate?: ContinueGate;
 }
