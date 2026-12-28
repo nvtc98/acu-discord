@@ -1,6 +1,7 @@
 /**
  * The Activity on this computer, without Discord or the real database: `npm run dev:activity`.
  * Open http://127.0.0.1:3100 to play as the owner, `?as=duel` for the story's duel, `?as=new` for a new player.
+ * ACTIVITY_PORT picks another port.
  */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -14,7 +15,7 @@ import { ensureStory } from "../src/story/engine";
 import { testSql } from "../tests/serverless-helpers";
 import { buildPageAssets, buildPageScript } from "./activity-page";
 
-const PORT = 3100;
+const PORT = Number(process.env.ACTIVITY_PORT ?? 3100);
 const IDS: Record<string, string> = { owner: "100000000000000001", duel: "100000000000000002", new: "100000000000000003" };
 /** About what a move takes in production, so that waiting shows here too. */
 const DELAY_MS = 250;
