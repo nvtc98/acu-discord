@@ -86,7 +86,9 @@ Differences from a long-running bot:
 
 ### Activity (web page inside Discord)
 
-A trial version: it opens a page inside Discord that shows who is playing, their progress and their deck. There is no battle in it yet. It only reads player data. Once `DISCORD_CLIENT_SECRET` is set, `/battle` and the story's duel offer two buttons: **Open the game** (the Activity) and **Play in chat** (the battle drawn as images). The page is `src/activity/` and `public/`, its API is `src/serverless/activity.ts`.
+The card battle as a web page inside Discord: cards are dragged into lanes, and every push is animated. It shows the player's progress and deck, starts the story's duel (and practice battles, for the owner), and shares its battles with the chat: one started in either place can be continued in the other. Once `DISCORD_CLIENT_SECRET` is set, `/battle` and the story's duel offer two buttons: **Open the game** (the Activity) and **Play in chat** (the battle drawn as images).
+
+The page is `src/activity/` and `public/`, its API is `src/serverless/activity.ts` and `activity-battle.ts`. The server runs the rules; the page only sends moves and never learns the enemy's hand. To work on it without Discord or the real database, run `npm run dev:activity` and open `http://127.0.0.1:3100` (`?as=duel` for the story's duel, `?as=new` for a new player).
 
 1. **Vercel:** add `DISCORD_CLIENT_ID` (the main bot's Application ID) and `DISCORD_CLIENT_SECRET` (OAuth2 → Client Secret, keep it as secret as the token), then redeploy.
 2. **OAuth2 → Redirects:** add `https://127.0.0.1` and save. Discord requires one; it is not used.

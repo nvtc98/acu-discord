@@ -258,8 +258,7 @@ describe("resume does NOT re-animate", () => {
   it("the RESUME branch of launchStoryBattle sends once and never edits (no opening animation)", async () => {
     const ctx = makeCtx(3);
     const { launchStoryBattle } = await import("../src/discord/story-battle");
-    const { toStoryBattleState } =
-      await import("../src/discord/battle-session");
+    const { toStoryBattleState } = await import("../src/game/battle");
 
     // Build an unfinished, human-turn snapshot by starting a human-first battle and serialising it.
     const seed = startBattle({

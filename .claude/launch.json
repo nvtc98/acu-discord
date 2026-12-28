@@ -9,6 +9,15 @@
         "dev"
       ],
       "port": 3000
+    },
+    {
+      "name": "activity",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:activity"
+      ],
+      "port": 3100
     }
   ]
 }

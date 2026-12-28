@@ -11,5 +11,11 @@
       "excludeFiles": "assets/cards/**"
     }
   },
+  "headers": [
+    {
+      "source": "/activity/gen/(.*)",
+      "headers": [{ "key": "cache-control", "value": "public, max-age=86400" }]
+    }
+  ],
   "crons": [{ "path": "/api/cron", "schedule": "0 20 * * *" }]
 }

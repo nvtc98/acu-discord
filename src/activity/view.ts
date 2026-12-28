@@ -1,45 +1,32 @@
-import type { ActivityPlayer } from "./types";
+/** Everything but the battle itself: who is playing, what they can start, and plain messages. */
+import type { Difficulty } from "../engine/ai";
+import { describe, face } from "./card";
+import { avatar, button, el, type Child } from "./dom";
+import type { CardView, Home } from "./types";
 
-type Child = Node | string;
-
-/** Text only ever goes in as text nodes: names come from players. */
-function el(tag: string, className = "", ...children: Child[]): HTMLElement {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children);
-  return node;
+export interface HomeActions {
+  resume(): void;
+  story(): void;
+  practice(difficulty: Difficulty): void;
 }
 
-const stat = (label: string, value: string) =>
-  el("div", "stat", el("dt", "", label), el("dd", "", value));
+const stat = (label: string, value: string) => el("div", "stat", el("dt", "", label), el("dd", "", value));
 
-function avatar(player: ActivityPlayer): HTMLElement {
-  const initial = el("span", "avatar", [...player.name][0]?.toUpperCase() ?? "?");
-  initial.setAttribute("aria-hidden", "true");
-  if (!player.avatarUrl) return initial;
-  const image = document.createElement("img");
-  image.className = "avatar";
-  image.alt = "";
-  image.onerror = () => image.replaceWith(initial);
-  image.src = player.avatarUrl;
-  return image;
-}
-
-function deck(player: ActivityPlayer): HTMLElement {
-  const list = el("ol", "deck");
-  for (const card of player.deck)
-    list.append(
-      el(
-        "li",
-        "",
-        el("span", "card-name", card.name),
-        el("span", "card-numbers", `Cost ${card.cost} · Power ${card.power}`),
-      ),
-    );
-  const section = el("section", "", el("h2", "", "Your deck"));
-  if (player.deck.length) section.append(list);
+function deck({ player }: Home): HTMLElement {
+  const section = el("section", "deck");
+  if (player.deck.length) {
+    const list = el("ul", "deck-cards");
+    for (const { def, variant } of player.deck) {
+      const card: CardView = { uid: 0, owner: "bottom", def, variant, cost: def.cost, power: def.power, lanes: [] };
+      const item = el("li", "piece mine", el("div", "body", face(card)));
+      item.setAttribute("aria-label", describe(card));
+      item.title = describe(card);
+      list.append(item);
+    }
+    section.append(el("h2", "", "Your deck"), list);
+  }
   if (player.borrowed) {
-    const guests = `${player.borrowed} borrowed guest ${player.borrowed === 1 ? "card" : "cards"}`;
+    const guests = `${player.borrowed} borrowed ${player.borrowed === 1 ? "card" : "cards"}`;
     section.append(
       el("p", "note", player.deck.length ? `In battle, ${guests} will fill the rest.` : `You have no cards yet, so you would battle with ${guests}.`),
     );
@@ -47,28 +34,61 @@ function deck(player: ActivityPlayer): HTMLElement {
   return section;
 }
 
-export function playerView(player: ActivityPlayer): Child[] {
-  const header = el("header", "", avatar(player), el("h1", "", player.name));
-  if (!player.started)
-    return [header, el("p", "note", "You haven't started yet. Use /story with the bot to get your first cards.")];
-  return [
-    header,
-    el("p", "note", "Battles are coming to this window. For now, choose “Play in chat” in your messages with the bot."),
+function choices({ player, battle }: Home, actions: HomeActions): HTMLElement {
+  const box = el("div", "choices");
+  if (battle) {
+    box.append(
+      el("p", "", `Your battle with ${battle.opponent.name} is on turn ${battle.turn} of ${battle.maxTurns}.`),
+      button("Continue battle", "primary", actions.resume),
+    );
+    return box;
+  }
+  if (player.duel)
+    box.append(el("p", "", `${player.duel} is waiting for you in the cave.`), button(`Fight ${player.duel}`, "primary", actions.story));
+  if (player.practice) {
+    const levels = el("div", "levels");
+    for (const [label, level] of [["Easy", "easy"], ["Normal", "normal"], ["Hard", "hard"]] as const)
+      levels.append(button(label, "", () => actions.practice(level)));
+    box.append(el("p", "", "Practice battle"), levels);
+  }
+  if (!box.childElementCount)
+    box.append(
+      el(
+        "p",
+        "",
+        player.started
+          ? "No battle is waiting for you. Use /story with the bot to go on."
+          : "You haven't started yet. Use /story with the bot to get your first cards.",
+      ),
+    );
+  return box;
+}
+
+export function homeView(home: Home, actions: HomeActions, error = ""): Child[] {
+  const { player } = home;
+  const side = el("div", "home-side", el("header", "", avatar(player.name, player.avatarUrl), el("h1", "", player.name)));
+  if (error) {
+    const alert = el("p", "error", error);
+    alert.setAttribute("role", "alert");
+    side.append(alert);
+  }
+  side.append(choices(home, actions));
+  if (!player.started) return [el("div", "home", side)];
+  side.append(
     el(
       "dl",
       "stats",
       stat("Gold", String(player.coins)),
-      stat("Wins / Losses", `${player.wins} / ${player.losses}`),
-      stat("Cards", `${player.owned}/${player.collectible}`),
+      stat("Won", String(player.wins)),
+      stat("Lost", String(player.losses)),
+      stat("Cards", `${player.owned} of ${player.collectible}`),
     ),
-    deck(player),
-  ];
+  );
+  return [el("div", "home", side, deck(home))];
 }
 
 export function messageView(text: string, retry?: () => void): Child[] {
-  const message = el("p", "message", text);
-  if (!retry) return [message];
-  const button = el("button", "", "Try again");
-  button.addEventListener("click", retry);
-  return [message, button];
+  const box = el("div", "message", el("p", "", text));
+  if (retry) box.append(button("Try again", "primary", retry));
+  return [box];
 }

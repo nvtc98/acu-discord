@@ -1,9 +1,37 @@
 /* Colours follow PALETTE in src/render/theme.ts, so the page matches the drawn cards. */
 @font-face {
   font-family: "Philosopher";
-  src: url("/activity/Philosopher-Bold.ttf");
+  src: url("/activity/gen/fonts/Philosopher-Bold.ttf");
   font-weight: 700;
   font-display: swap;
+}
+@font-face {
+  font-family: "Aleo";
+  src: url("/activity/gen/fonts/Aleo-Regular.ttf");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Aleo";
+  src: url("/activity/gen/fonts/Aleo-Bold.ttf");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --ground: #0d0b12;
+  --raised: #171320;
+  --slab: #1d1829;
+  --line: #342c47;
+  --text: #e6dfd0;
+  --soft: #c4bcab;
+  --gold: #c9973a;
+  --energy: #5bb0e8;
+  --mine: #5b82b8;
+  --theirs: #c4485a;
+  --cw: 84px;
+  --ch: 118px;
+  --gap: 8px;
 }
 
 * {
@@ -13,120 +41,1039 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: #0d0b12;
-  color: #e6dfd0;
-  font: 16px/1.5 system-ui, sans-serif;
+  background: var(--ground);
+  color: var(--text);
+  font: 16px/1.45 "Aleo", Georgia, serif;
 }
 
-/* Discord's own controls cover the top of the screen on phones. */
-main {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: max(32px, var(--discord-safe-area-inset-top, env(safe-area-inset-top)))
-    20px
-    max(32px, var(--discord-safe-area-inset-bottom, env(safe-area-inset-bottom)));
+h1,
+h2,
+p {
+  margin: 0;
 }
 
 h1,
 h2 {
-  margin: 0;
   font-family: "Philosopher", serif;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 h1 {
-  font-size: 32px;
+  font-size: 30px;
   overflow-wrap: anywhere;
 }
 
 h2 {
-  font-size: 22px;
+  font-size: 20px;
 }
 
-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--slab);
+  color: inherit;
+  font: 700 16px "Aleo", Georgia, serif;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.primary {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: #17100a;
+}
+
+button.primary:hover:not(:disabled) {
+  background: #ddb055;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 
 .avatar {
   display: grid;
   place-items: center;
   flex: none;
-  width: 72px;
-  height: 72px;
-  border: 2px solid #c9973a;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--mine);
   border-radius: 50%;
-  background: #171320;
-  font: 700 30px "Philosopher", serif;
+  background: var(--raised);
+  object-fit: cover;
+  font: 700 18px "Philosopher", serif;
+}
+
+/* ------------------------------------------------------------------ first screen */
+
+/* Discord's own controls cover the top of the screen on phones. */
+#app {
+  padding: max(24px, var(--discord-safe-area-inset-top, env(safe-area-inset-top)))
+    24px max(24px, var(--discord-safe-area-inset-bottom, env(safe-area-inset-bottom)));
+}
+
+.message {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  margin-top: 28vh;
+  text-align: center;
+}
+
+.home {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) 1fr;
+  gap: 24px 48px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.home-side {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+.home header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.home header .avatar {
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
+}
+
+.choices {
+  display: grid;
+  gap: 10px;
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.levels button {
+  padding: 0 6px;
+}
+
+.error {
+  color: #ff9aa4;
+}
+
+.note {
+  color: var(--soft);
+  font-size: 15px;
 }
 
 .stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 40px;
-  margin: 24px 0 32px;
+  gap: 8px 28px;
+  margin: 0;
 }
 
-dt,
-.note,
-.card-numbers {
-  color: #c4bcab;
+dt {
+  color: var(--soft);
   font-size: 14px;
 }
 
 dd {
   margin: 0;
-  font-size: 20px;
+  font-size: 19px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .deck {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 0 32px;
-  margin: 12px 0;
+  gap: 14px;
+  align-content: start;
+}
+
+.deck-cards {
+  --cw: 168px;
+  --ch: 235px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--cw));
+  gap: 12px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.deck li {
+.deck-cards .piece {
+  position: relative;
+}
+
+@media (max-width: 700px) {
+  .home {
+    grid-template-columns: 1fr;
+  }
+  .deck-cards {
+    --cw: calc((100vw - 60px) / 2);
+    --ch: calc(var(--cw) * 1.4);
+  }
+}
+
+/* ------------------------------------------------------------------ the table */
+
+#app.playing {
+  position: fixed;
+  inset: 0;
+  padding: var(--discord-safe-area-inset-top, env(safe-area-inset-top))
+    var(--discord-safe-area-inset-right, env(safe-area-inset-right))
+    var(--discord-safe-area-inset-bottom, env(safe-area-inset-bottom))
+    var(--discord-safe-area-inset-left, env(safe-area-inset-left));
+}
+
+.battle {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* The side that holds the turn lights the table from its own end. */
+  background: radial-gradient(90% 60% at 50% 0%, #3a1523 0%, transparent 70%), var(--ground);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.battle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(90% 60% at 50% 100%, #1a2c4d 0%, transparent 70%), var(--ground);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+
+.battle.my-turn::before {
+  opacity: 1;
+}
+
+.battle > * {
+  position: relative;
+  min-width: 0;
+}
+
+.foe {
+  grid-area: foe;
+}
+.me {
+  grid-area: me;
+}
+.meter {
+  grid-area: meter;
+}
+.board {
+  grid-area: board;
+}
+.info {
+  grid-area: info;
+}
+.log {
+  grid-area: log;
+}
+.controls {
+  grid-area: controls;
+}
+.hand {
+  grid-area: hand;
+  align-self: stretch;
+}
+
+.battle[data-mode="wide"] {
+  grid-template:
+    "foe board meter info" auto
+    "log board meter controls" 1fr
+    "me board meter controls" auto
+    "hand hand hand hand" calc(var(--ch) + 30px)
+    / minmax(0, 1fr) auto 44px minmax(0, 1fr);
+  gap: 8px 16px;
+  padding: 12px 16px 0;
+}
+
+.battle[data-mode="side"] {
+  grid-template:
+    "foe board meter info" auto
+    "log board meter hand" 1fr
+    "me board meter controls" auto
+    / minmax(150px, 210px) auto 38px minmax(0, 1fr);
+  gap: 6px 14px;
+  padding: 8px 14px;
+}
+
+.battle[data-mode="tall"] {
+  grid-template:
+    "foe foe foe foe" 44px
+    ". board meter ." auto
+    "me me me me" 44px
+    "controls controls controls controls" 48px
+    "hand hand hand hand" 1fr
+    / minmax(0, 1fr) auto 30px minmax(0, 1fr);
+  gap: 6px 8px;
+  padding: 6px 8px 0;
+}
+.battle[data-mode="tall"] .me {
+  max-width: calc(100% - 165px);
+}
+.battle[data-mode="tall"] .info {
+  grid-area: me;
+  justify-self: end;
+  align-content: center;
+  gap: 2px;
+}
+
+.side {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid #2a2438;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
 }
 
-.card-numbers {
-  flex: none;
+.battle[data-mode="tall"] .side {
+  flex-wrap: nowrap;
+}
+
+.foe .avatar {
+  border-color: var(--theirs);
+}
+
+.who {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.who strong {
+  overflow: hidden;
+  font: 700 18px "Philosopher", serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.piles,
+.power-total,
+.turn {
+  color: var(--soft);
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.message {
-  margin: 30vh 0 16px;
+.strength {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.battle:not([data-mode="tall"]) .power-total {
+  flex-basis: 100%;
+}
+.battle[data-mode="tall"] .foe .power-total {
+  margin-left: auto;
+}
+.battle[data-mode="tall"] .me .piles {
+  display: none;
+}
+
+/* Lanes are slabs with an edge at both ends: over that edge is where pushed cards go. */
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: var(--gap);
+  align-self: center;
+}
+
+.lane {
+  position: relative;
+  display: grid;
+  gap: var(--gap);
+  height: auto;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(#2a1a27, var(--slab) 34%, var(--slab) 66%, #1a2236);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: default;
+  transition: box-shadow 0.18s, filter 0.18s, opacity 0.18s;
+}
+
+.cell {
+  width: var(--cw);
+  height: var(--ch);
+  border-radius: 6px;
+  background: #0d0b1255;
+  box-shadow: inset 0 2px 8px #0008;
+}
+
+.lip {
+  position: absolute;
+  right: -2px;
+  left: -2px;
+  height: 14px;
+  border-radius: 8px;
+  opacity: 0;
+  pointer-events: none;
+}
+.lip.far {
+  top: -7px;
+  background: radial-gradient(closest-side, #ffd08a, #e0642b88 55%, transparent);
+}
+.lip.near {
+  bottom: -7px;
+  background: radial-gradient(closest-side, #ffd08a, #e0642b88 55%, transparent);
+}
+
+.lane.can {
+  box-shadow: inset 0 0 0 2px #5b82b8, 0 0 14px #5b82b855;
+  cursor: pointer;
+}
+.lane.cannot {
+  opacity: 0.45;
+}
+.lane.over {
+  box-shadow: inset 0 0 0 3px #a9c8f5, 0 0 28px #5b82b8aa;
+  filter: brightness(1.25);
+}
+
+/* ------------------------------------------------------------------ cards */
+
+.pieces {
+  position: absolute !important;
+  inset: 0;
+  pointer-events: none;
+}
+
+.piece {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--cw);
+  height: var(--ch);
+  font-size: calc(var(--cw) * 0.115);
+  pointer-events: auto;
+  translate: 0 var(--lean, 0);
+  transition: translate 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.piece.in-hand {
+  touch-action: none;
+}
+.piece.in-hand.ready {
+  cursor: grab;
+}
+.piece.held {
+  cursor: grabbing;
+  pointer-events: auto;
+}
+.piece:focus-visible {
+  outline: none;
+}
+.piece:focus-visible .front {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+.body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 0.6em;
+}
+
+.front {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 0.6em;
+  background: #050407;
+  box-shadow: 0 0 0 2px var(--edge, #050407), 0 3px 8px #000a;
+  transition: box-shadow 0.18s, filter 0.18s;
+}
+
+.mine {
+  --edge: var(--mine);
+}
+.theirs {
+  --edge: var(--theirs);
+}
+.in-hand {
+  --edge: #050407;
+}
+.ready {
+  --edge: var(--gold);
+}
+.spent .front {
+  filter: saturate(0.45) brightness(0.62);
+}
+.lifted .front {
+  box-shadow: 0 0 0 2px var(--edge, #050407), 0 18px 26px #000c;
+}
+.selected {
+  --edge: var(--text);
+}
+.piece.in-hand.ready:hover:not(.held) {
+  --lean: -6px;
+}
+.doomed .front {
+  box-shadow: 0 0 0 3px #ff6a4d, 0 0 22px #ff4b2bcc;
+  filter: brightness(1.15) saturate(0.6);
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* Positions come from assets/frames/layout.json: a 240 by 336 card. --w is the card's width. */
+.front {
+  --w: var(--cw);
+  color: #fff;
   text-align: center;
 }
 
-button {
+.frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.name {
+  position: absolute;
+  top: 67.9%;
+  right: 5%;
+  left: 5%;
+  display: grid;
+  place-items: center;
+  height: 7.1%;
+  font-size: calc(var(--w) * 0.062);
+  font-weight: 700;
+  line-height: 1.05;
+  text-shadow: 0 1px 2px #000;
+}
+
+.text {
+  position: absolute;
+  top: 75.2%;
+  right: 8.5%;
+  bottom: 3.8%;
+  left: 8.5%;
   display: block;
-  min-height: 44px;
-  margin: 0 auto;
-  padding: 0 20px;
-  border: 1px solid #c9973a;
+  align-content: center;
+  margin: 0;
+  overflow: hidden;
+  font-size: calc(var(--w) * 0.06);
+  line-height: 1.12;
+  text-shadow: 0 1px 2px #000c;
+}
+.text.long {
+  font-size: calc(var(--w) * 0.055);
+}
+.text.longest {
+  font-size: calc(var(--w) * 0.049);
+}
+
+/* Same colours as src/data/variants.ts. */
+.variant-metal {
+  --title-light: #6f6f6f;
+  --title-dark: #171717;
+}
+.variant-blue {
+  --title-light: #0b57a5;
+  --title-dark: #000f1e;
+}
+.variant-purple {
+  --title-light: #70549a;
+  --title-dark: #2d1d40;
+}
+.variant-red {
+  --title-light: #c4020c;
+  --title-dark: #280002;
+}
+.botuoi {
+  --title-light: #8a6a2c;
+  --title-dark: #4e3a12;
+}
+
+.cost,
+.power {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 14%;
+  height: 9%;
+  font-size: calc(var(--w) * 0.09);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.cost {
+  left: 0;
+}
+.power {
+  right: 0;
+}
+
+/* Too small for the rules: the art fills the card, and name and numbers grow instead. */
+.compact .frame,
+.compact .text {
+  display: none;
+}
+.compact .name {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 24%;
+  padding: 0 0.4em;
+  background: radial-gradient(80% 160% at 50% 50%, var(--title-light), var(--title-dark));
+  font-size: calc(var(--w) * 0.115);
+}
+.compact .cost,
+.compact .power {
+  width: 26%;
+  height: 18%;
+  background: #050407e8;
+  font-size: calc(var(--w) * 0.15);
+}
+.compact .cost {
+  border-radius: 0 0 0.45em 0;
+  color: #9ed4f7;
+}
+.compact .power {
+  border-radius: 0 0 0 0.45em;
+}
+.raised .power {
+  color: #8fe39a;
+}
+.lowered .power {
+  color: #ff8a8a;
+}
+.cheaper .cost {
+  color: #8fe39a;
+}
+
+.backside {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.6em;
+  background: radial-gradient(circle at 50% 50%, #0d0b12 0 12%, #c4485a 13% 20%, #3a1523 21% 34%, transparent 35%),
+    repeating-linear-gradient(45deg, #241320 0 6px, #1b0f19 6px 12px);
+  box-shadow: 0 0 0 2px var(--theirs);
+  transform: rotateY(180deg);
+}
+.body:has(.backside) {
+  transform-style: preserve-3d;
+}
+.body:has(.backside) > * {
+  backface-visibility: hidden;
+}
+
+.falling {
+  z-index: 65;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ around the board */
+
+.meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: center;
+  justify-content: space-between;
+  height: calc(var(--ch) * 3 + 28px);
   border-radius: 6px;
-  background: #171320;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+  background: #571f2b;
+  box-shadow: inset 0 0 0 1px #0007;
 }
 
-button:hover {
-  background: #2a2438;
+.fill {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.fill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#6d97d2, #29466f);
+  transform: scaleY(var(--share));
+  transform-origin: bottom;
+  transition: transform 0.7s cubic-bezier(0.3, 1.3, 0.5, 1);
 }
 
-button:focus-visible {
-  outline: 2px solid #e6dfd0;
-  outline-offset: 2px;
+.even {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--even-at) * 100%);
+  left: 0;
+  height: 1px;
+  background: #fff6;
+}
+
+/* An eye rides the line between the two shares. */
+.mark {
+  position: absolute;
+  bottom: calc(var(--share) * 100%);
+  left: 50%;
+  width: 34px;
+  height: 20px;
+  margin: 0 0 -10px -17px;
+  border: 2px solid #f3d48b;
+  border-radius: 100% 0;
+  background: radial-gradient(circle, #0d0b12 0 3px, #f3d48b 3.5px 6px, #0d0b12 6.5px);
+  transform: rotate(16deg) skewX(-16deg);
+  transition: bottom 0.7s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.share {
+  z-index: 1;
+  padding: 8px 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #000;
+}
+
+.log {
+  align-self: stretch;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.35;
+  list-style: none;
+  scrollbar-width: none;
+}
+.log li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 4px;
+  padding: 5px 8px 5px 7px;
+  border-left: 3px solid var(--line);
+  border-radius: 3px 6px 6px 3px;
+  background: #1d182999;
+  animation: appear 0.3s ease-out;
+}
+.log li > div {
+  min-width: 0;
+}
+.log b {
+  color: var(--text);
+}
+.log b.by-me {
+  color: #a9c8f5;
+}
+.log b.by-foe {
+  color: #ff9ca8;
+}
+.log small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.log li.by-me {
+  border-color: var(--mine);
+  background: linear-gradient(90deg, #5b82b833, #5b82b80d);
+}
+.log li.by-foe {
+  border-color: var(--theirs);
+  background: linear-gradient(90deg, #c4485a33, #c4485a0d);
+}
+.log .lost {
+  color: #ffb45e;
+}
+.thumb {
+  position: relative;
+  flex: none;
+  align-self: start;
+  width: 30px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+/* A turn's heading sets its entries apart from the ones before. */
+.log li.turn-mark {
+  gap: 8px;
+  margin: 10px 0 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 700 15px "Philosopher", serif;
+}
+.log li.turn-mark::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.4;
+}
+.turn-mark.by-me {
+  color: #a9c8f5;
+}
+.turn-mark.by-foe {
+  color: #ff9ca8;
+}
+
+.log li.tide {
+  border-color: var(--gold);
+  background: linear-gradient(90deg, #c9973a2e, #c9973a0a);
+}
+.log li.tide > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.log b.pull {
+  min-width: 30px;
+  font: 700 24px/1 "Philosopher", serif;
+  text-align: center;
+}
+.good .pull {
+  color: #9bf0a6;
+}
+.bad .pull {
+  color: #ff8f8f;
+}
+.log li.quiet-line {
+  padding-block: 2px;
+  border-color: transparent;
+  background: none;
+}
+
+.info {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.battle[data-mode="side"] .info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pips i {
+  width: 11px;
+  height: 11px;
+  border: 1px solid #5bb0e877;
+  transform: rotate(45deg) scale(0.82);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+.pips i.lit {
+  border-color: #c9e8fb;
+  background: var(--energy);
+  box-shadow: 0 0 7px #5bb0e899;
+}
+.pips b {
+  margin-left: 6px;
+  color: #9ed4f7;
+  font-size: 18px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: end;
+  gap: 8px;
+}
+.battle[data-mode="wide"] .controls {
+  flex-direction: column;
+  align-items: start;
+}
+.battle[data-mode="tall"] .controls {
+  flex-wrap: nowrap;
+}
+
+.end {
+  min-width: 132px;
+  border-color: var(--gold);
+}
+.end.nudge {
+  background: var(--gold);
+  color: #17100a;
+}
+
+.small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.battle[data-mode="tall"] .small {
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+.quiet {
+  padding: 0 10px;
+  border-color: transparent;
+  background: none;
+  color: var(--soft);
+  font-weight: 400;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.quiet.sure {
+  border-color: var(--theirs);
+  color: #ffb3bb;
+}
+
+.battle[data-mode="tall"] .log {
+  display: none;
+}
+
+.sparks {
+  position: absolute !important;
+  inset: 0;
+  z-index: 80;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.float {
+  position: absolute !important;
+  z-index: 85;
+  font: 700 26px "Philosopher", serif;
+  text-shadow: 0 2px 6px #000, 0 0 2px #000;
+  pointer-events: none;
+}
+.float.gain {
+  color: #9bf0a6;
+}
+.float.loss {
+  color: #ff8f8f;
+}
+.float.big {
+  font-size: 40px;
+}
+
+.banner {
+  position: absolute !important;
+  top: 46%;
+  left: 50%;
+  z-index: 82;
+  width: 100%;
+  padding: 12px 0;
+  background: linear-gradient(90deg, transparent, #0d0b12ee 25% 75%, transparent);
+  font: 700 40px/1.1 "Philosopher", serif;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.banner.mine {
+  color: #b9d3f7;
+}
+.banner.theirs {
+  color: #ffadb5;
+}
+
+/* ------------------------------------------------------------------ the whole card */
+
+.inspector {
+  position: absolute !important;
+  z-index: 84;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.94);
+  transition: opacity 0.12s, transform 0.12s;
+}
+.inspector.shown {
+  opacity: 1;
+  transform: none;
+}
+
+.whole {
+  position: relative;
+  width: var(--fw);
+  height: calc(var(--fw) * 1.4);
+}
+.whole .front {
+  --w: var(--fw);
+  border-radius: calc(var(--fw) * 0.042);
+  box-shadow: 0 14px 40px #000d;
+}
+
+/* ------------------------------------------------------------------ the end */
+
+.result {
+  position: absolute !important;
+  inset: 0;
+  z-index: 75;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  background: #0d0b12d9;
+  text-align: center;
+  animation: appear 0.5s ease-out;
+}
+.result h2 {
+  font-size: clamp(44px, 12vh, 84px);
+}
+.result.won h2 {
+  color: #f3d48b;
+}
+.result.lost h2 {
+  color: #ff8f99;
+}
+.gold {
+  color: #f3d48b;
+  font-size: 20px;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
 }

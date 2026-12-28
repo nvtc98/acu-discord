@@ -1,4 +1,9 @@
-/** What the Activity page shows about the person who opened it. Shared by the page and its API. */
+/** What the Activity page and its API say to each other. */
+import type { Difficulty } from "../engine/ai";
+import type { CardDef, GameEvent, LaneIndex, Seat } from "../engine/types";
+import type { Outcome } from "../game/rewards";
+
+/** The person who opened the page. */
 export interface ActivityPlayer {
   name: string;
   avatarUrl: string | null;
@@ -10,7 +15,72 @@ export interface ActivityPlayer {
   owned: number;
   collectible: number;
   /** The player's own cards they would battle with. */
-  deck: { name: string; cost: number; power: number }[];
+  deck: { def: CardDef; variant: string }[];
   /** How many borrowed guest cards would fill the rest of the deck. */
   borrowed: number;
+  /** Who waits for them in the story right now, or null. */
+  duel: string | null;
+  /** Whether they may start practice battles. */
+  practice: boolean;
 }
+
+export interface CardView {
+  uid: number;
+  owner: Seat;
+  def: CardDef;
+  /** What it costs and is worth right now, abilities included. */
+  cost: number;
+  power: number;
+  variant: string;
+  /** For a card in hand: the lanes it can be played in now. */
+  lanes: LaneIndex[];
+}
+
+/** A battle as the player may see it: nothing about the enemy's hand or either deck but their sizes. */
+export interface BattleView {
+  id: string;
+  origin: "practice" | "story";
+  opponent: { name: string; portrait: string | null; hand: number; deck: number; power: number };
+  me: { hand: CardView[]; deck: number; energy: number; power: number };
+  /** `lanes[lane][cell]`; cell 0 is the enemy's edge, cell 2 the player's. */
+  lanes: (CardView | null)[][];
+  /** The player's share of the meter, out of `total`; `even` is where it started. */
+  balance: number;
+  total: number;
+  even: number;
+  turn: number;
+  maxTurns: number;
+  active: Seat;
+  winner: Seat | "draw" | null;
+  canReset: boolean;
+}
+
+/** One thing that happened, and the battle right after it. Played back in order. */
+export interface BattleStep {
+  events: GameEvent[];
+  view: BattleView;
+}
+
+export interface BattleReply {
+  battle: BattleView;
+  steps: BattleStep[];
+  /** Set once the battle is over. */
+  result: { outcome: Outcome; coins: number } | null;
+}
+
+export interface Home {
+  player: ActivityPlayer;
+  battle: BattleView | null;
+}
+
+export interface SignIn extends Home {
+  /** Proves who is playing on later requests. */
+  token: string;
+}
+
+export type BattleRequest =
+  | { action: "home" }
+  | { action: "start"; mode: "story" }
+  | { action: "start"; mode: "practice"; difficulty: Difficulty }
+  | { action: "play"; battle: string; uid: number; lane: LaneIndex }
+  | { action: "end" | "reset" | "forfeit"; battle: string };

@@ -2,11 +2,12 @@
  * Vercel build step: bundles the functions into dist/ and the Activity page into public/, and makes smaller copies of the card art. The
  * originals are far over the function size limit, and the renderer never draws art wider than 640 px.
  */
-import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join, parse } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { build } from "esbuild";
 import { ASSETS_DIR, BUILD_ASSETS_DIR } from "../src/paths";
+import { buildPageAssets, buildPageScript } from "./activity-page";
 
 const WIDTH = 640;
 
@@ -35,15 +36,5 @@ await build({
   target: "node20",
 });
 
-const page = "public/activity";
-await build({
-  entryPoints: ["src/activity/main.ts"],
-  outfile: join(page, "main.js"),
-  bundle: true,
-  minify: true,
-  platform: "browser",
-  format: "esm",
-  target: "es2022",
-});
-await copyFile(join(ASSETS_DIR, "fonts", "Philosopher-Bold.ttf"), join(page, "Philosopher-Bold.ttf"));
+await Promise.all([buildPageAssets(), buildPageScript()]);
 console.log(`Built dist/, the Activity page and ${count} card images.`);

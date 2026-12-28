@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { COLLECTIBLE_CARDS } from "../src/data/cards";
 import { entryPointCommands } from "../src/discord/entry-point";
-import { grantCard } from "../src/game/player";
+import { grantCard, type Player } from "../src/game/player";
 import { createActivityHandler } from "../src/serverless/activity";
 import { PgPlayerRepo } from "../src/serverless/pg-repo";
+import { acquireUserLock, loadSession } from "../src/serverless/stores";
+import { readToken } from "../src/serverless/activity-token";
+import { COLLECTIBLE_CARD_INDEX } from "../src/data/cards";
+import { ensureStory } from "../src/story/engine";
+import { mulberry32 } from "../src/util/rng";
+import type { BattleReply, BattleView } from "../src/activity/types";
 import { testSql } from "./serverless-helpers";
 
 const USER = "123456789012345678";
+let OWNER = USER;
 
 /** Discord's side of the sign-in: only the code "good" is worth a token. */
 function fakeDiscord(calls: { url: string; init?: RequestInit }[] = []): typeof fetch {
@@ -17,6 +24,7 @@ function fakeDiscord(calls: { url: string; init?: RequestInit }[] = []): typeof 
       return new URLSearchParams(String(init?.body)).get("code") === "good"
         ? Response.json({ access_token: "user-token" })
         : Response.json({ error: "invalid_grant" }, { status: 400 });
+    if (url.endsWith("/applications/@me")) return Response.json({ owner: { id: OWNER } });
     return Response.json({ id: USER, username: "chuong", global_name: "Chuong", avatar: "abc" });
   };
 }
@@ -26,7 +34,7 @@ const post = (body: string) =>
 
 async function setup(fetchImpl = fakeDiscord()) {
   const sql = await testSql();
-  const handle = createActivityHandler({ sql, clientId: "42", clientSecret: "shh", fetch: fetchImpl });
+  const handle = createActivityHandler({ sql, clientId: "42", clientSecret: "shh", botToken: "bot", rng: mulberry32(7), lockWaitMs: 50, fetch: fetchImpl });
   return { sql, handle };
 }
 
@@ -44,7 +52,7 @@ describe("the Activity's sign-in", () => {
     const response = await handle(post(JSON.stringify({ code: "good" })));
     expect(response.status).toBe(200);
     const text = await response.text();
-    const data = JSON.parse(text);
+    const data = JSON.parse(text).player;
     expect(data).toMatchObject({
       name: "Chuong",
       avatarUrl: `https://cdn.discordapp.com/avatars/${USER}/abc.png?size=128`,
@@ -54,7 +62,7 @@ describe("the Activity's sign-in", () => {
       collectible: COLLECTIBLE_CARDS.length,
       borrowed: 13,
     });
-    expect(data.deck.map((c: { name: string }) => c.name).sort()).toEqual(
+    expect(data.deck.map((c: { def: { name: string } }) => c.def.name).sort()).toEqual(
       COLLECTIBLE_CARDS.slice(0, 3).map((c) => c.name).sort(),
     );
     expect(text).not.toContain("user-token");
@@ -69,7 +77,7 @@ describe("the Activity's sign-in", () => {
 
   it("does not create a record for someone who never played", async () => {
     const { sql, handle } = await setup();
-    const data = await (await handle(post(JSON.stringify({ code: "good" })))).json();
+    const data = (await (await handle(post(JSON.stringify({ code: "good" })))).json()).player;
     expect(data).toMatchObject({ started: false, deck: [], owned: 0 });
     expect(await sql("SELECT id FROM players")).toEqual([]);
   });
@@ -77,6 +85,16 @@ describe("the Activity's sign-in", () => {
   it("refuses a code Discord does not accept", async () => {
     const { handle } = await setup();
     expect((await handle(post(JSON.stringify({ code: "forged" })))).status).toBe(401);
+  });
+
+  it("refuses a forged or altered session", async () => {
+    const { handle } = await setup();
+    const { token } = await (await handle(post(JSON.stringify({ code: "good" })))).json();
+    const [payload, signature] = token.split(".");
+    const other = Buffer.from(Buffer.from(payload, "base64url").toString().replace(USER, "999999999999999999")).toString("base64url");
+    for (const bad of [`${other}.${signature}`, `${payload}.`, "x", 5, null])
+      expect((await handle(post(JSON.stringify({ token: bad, action: "home" })))).status).toBe(401);
+    expect(readToken("shh", token, Date.now() + 13 * 3600_000)).toBeNull();
   });
 
   it.each(["", "null", "{}", '{"code":5}'])("refuses the malformed body %j", async (body) => {
@@ -87,6 +105,136 @@ describe("the Activity's sign-in", () => {
   it("reports Discord being down as a gateway error", async () => {
     const { handle } = await setup(async () => new Response("oops", { status: 503 }));
     expect((await handle(post(JSON.stringify({ code: "good" })))).status).toBe(502);
+  });
+});
+
+describe("battles in the Activity", () => {
+  /** Signs in and returns a way to send moves. */
+  async function player(prepare?: (p: Player) => void) {
+    const { sql, handle } = await setup();
+    const read = async () => {
+      const repo = new PgPlayerRepo(sql);
+      await repo.load([USER]);
+      return { repo, player: repo.get(USER) };
+    };
+    if (prepare) {
+      const { repo, player } = await read();
+      prepare(player);
+      await repo.save(player);
+    }
+    const { token, ...home } = await (await handle(post(JSON.stringify({ code: "good" })))).json();
+    const send = (request: object) => handle(post(JSON.stringify({ token, ...request })));
+    const ask = async (request: object): Promise<BattleReply> => {
+      const response = await send(request);
+      if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+      return response.json();
+    };
+    return { sql, home, send, ask, player: async () => (await read()).player };
+  }
+  const atDuel = (p: Player) => {
+    ensureStory(p, { cards: COLLECTIBLE_CARDS, cardIndex: COLLECTIBLE_CARD_INDEX, rng: Math.random });
+    p.story!.node = "cave_battle";
+  };
+  const playable = (view: BattleView) => view.me.hand.find((c) => c.lanes.length > 0);
+
+  /** Plays the first card that fits, then ends the turn, until someone wins. */
+  async function playOut(ask: (r: object) => Promise<BattleReply>, reply: BattleReply) {
+    for (let i = 0; i < 200 && !reply.result; i++) {
+      const card = playable(reply.battle);
+      reply = await ask(
+        card
+          ? { action: "play", battle: reply.battle.id, uid: card.uid, lane: card.lanes[0] }
+          : { action: "end", battle: reply.battle.id },
+      );
+    }
+    return reply;
+  }
+
+  it("plays a practice battle to its end and pays out once", async () => {
+    const { ask, send, sql, player: read } = await player();
+    const started = await ask({ action: "start", mode: "practice", difficulty: "easy" });
+    expect(started.battle.active).toBe("bottom");
+    const last = await playOut(ask, started);
+    expect(last.result).not.toBeNull();
+    expect(await loadSession(sql, USER)).toBeNull();
+    const after = await read();
+    expect(after.coins).toBe(last.result!.coins);
+    expect(after.wins + after.losses).toBe(last.result!.outcome === "draw" ? 0 : 1);
+    expect((await send({ action: "end", battle: last.battle.id })).status).toBe(410);
+    expect((await read()).coins).toBe(after.coins);
+  });
+
+  it("never shows the enemy's hand, draws or either deck", async () => {
+    const { ask } = await player();
+    let reply = await ask({ action: "start", mode: "practice", difficulty: "normal" });
+    for (let i = 0; i < 3 && !reply.result; i++) {
+      for (const step of reply.steps)
+        for (const event of step.events)
+          if (event.type === "drew" || event.type === "burned") expect(event.seat).toBe("bottom");
+      expect(reply.battle.opponent.hand).toEqual(expect.any(Number));
+      expect(reply.battle.opponent.deck).toEqual(expect.any(Number));
+      expect(reply.battle.me.deck).toEqual(expect.any(Number));
+      expect(reply.battle).not.toHaveProperty("state");
+      reply = await ask({ action: "end", battle: reply.battle.id });
+    }
+  });
+
+  it("refuses a move the rules do not allow, and leaves the battle as it was", async () => {
+    const { ask, send, sql } = await player();
+    const { battle } = await ask({ action: "start", mode: "practice", difficulty: "easy" });
+    const before = JSON.stringify((await loadSession(sql, USER))!.state);
+    for (const move of [{ uid: 9999, lane: 0 }, { uid: battle.me.hand[0].uid, lane: 7 }])
+      expect((await send({ action: "play", battle: battle.id, ...move })).status).toBe(409);
+    expect((await send({ action: "cheat", battle: battle.id })).status).toBe(400);
+    expect(JSON.stringify((await loadSession(sql, USER))!.state)).toBe(before);
+  });
+
+  it("undoes the turn's plays", async () => {
+    const { ask } = await player();
+    let reply = await ask({ action: "start", mode: "practice", difficulty: "easy" });
+    while (!playable(reply.battle)) reply = await ask({ action: "end", battle: reply.battle.id });
+    const before = reply.battle;
+    const card = playable(before)!;
+    const played = await ask({ action: "play", battle: before.id, uid: card.uid, lane: card.lanes[0] });
+    expect(played.battle.canReset).toBe(true);
+    const undone = await ask({ action: "reset", battle: before.id });
+    expect(undone.battle).toEqual(before);
+  });
+
+  it("offers a battle in progress again instead of dropping it", async () => {
+    const { ask, send } = await player();
+    const { battle } = await ask({ action: "start", mode: "practice", difficulty: "easy" });
+    expect((await ask({ action: "start", mode: "practice", difficulty: "hard" })).battle.id).toBe(battle.id);
+    expect((await (await send({ action: "home" })).json()).battle.id).toBe(battle.id);
+  });
+
+  it("fights the story's duel and moves the story on", async () => {
+    const { ask, home, player: read } = await player(atDuel);
+    expect(home.player.duel).toBe("SPD");
+    const started = await ask({ action: "start", mode: "story" });
+    // SPD moves first, so its turn is there to be played back.
+    expect(started.steps.length).toBeGreaterThan(1);
+    expect((await read()).story!.battle).not.toBeNull();
+    const last = await playOut(ask, started);
+    expect((await read()).story!.node).toBe(last.result!.outcome === "won" ? "victory_praise" : "cave_loss");
+  });
+
+  it("keeps practice for the owner, and the duel for its place in the story", async () => {
+    OWNER = "555555555555555555";
+    try {
+      const { home, send } = await player();
+      expect(home.player).toMatchObject({ practice: false, duel: null });
+      expect((await send({ action: "start", mode: "practice", difficulty: "easy" })).status).toBe(403);
+      expect((await send({ action: "start", mode: "story" })).status).toBe(409);
+    } finally {
+      OWNER = USER;
+    }
+  });
+
+  it("waits its turn while the chat is handling the same player", async () => {
+    const { send, sql } = await player();
+    await acquireUserLock(sql, USER, 60);
+    expect((await send({ action: "start", mode: "practice", difficulty: "easy" })).status).toBe(409);
   });
 });
 

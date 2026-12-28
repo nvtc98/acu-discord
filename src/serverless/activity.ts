@@ -1,14 +1,8 @@
-/** The Discord Activity's sign-in: turns the code the page got from Discord into that player's own data. */
-import type { ActivityPlayer } from "../activity/types";
-import {
-  CARDS,
-  CARD_INDEX,
-  COLLECTIBLE_CARDS,
-  COLLECTIBLE_CARD_INDEX,
-} from "../data/cards";
-import { resolveDeck } from "../game/deck";
-import { hasPlayed } from "../game/player";
-import { PgPlayerRepo } from "./pg-repo";
+/** The Discord Activity's API: signs the player in, then takes their moves. */
+import type { BattleRequest, SignIn } from "../activity/types";
+import { createBattles, Refusal } from "./activity-battle";
+import { issueToken, readToken, type ActivityUser } from "./activity-token";
+import { DbLogger } from "./db-logger";
 import { ensureSchema, type Sql } from "./sql";
 
 const API = "https://discord.com/api/v10";
@@ -17,6 +11,11 @@ export interface ActivityOptions {
   sql: Sql;
   clientId: string;
   clientSecret: string;
+  /** Used to look up who owns the application. Without it nobody counts as the owner. */
+  botToken?: string;
+  timezone?: string;
+  rng?: () => number;
+  lockWaitMs?: number;
   fetch?: typeof fetch;
 }
 
@@ -27,22 +26,47 @@ interface DiscordUser {
   avatar: string | null;
 }
 
+const json = (body: unknown) =>
+  Response.json(body, { headers: { "cache-control": "no-store" } });
 const fail = (status: number, error: string) => Response.json({ error }, { status });
-
-async function readCode(request: Request): Promise<string | null> {
-  const body = await request.json().catch(() => null);
-  return typeof body?.code === "string" && body.code ? body.code : null;
-}
 
 export function createActivityHandler(options: ActivityOptions) {
   const { sql, clientId, clientSecret } = options;
   const request = options.fetch ?? fetch;
+  const battles = createBattles({
+    sql,
+    rng: options.rng,
+    lockWaitMs: options.lockWaitMs,
+    log: () => new DbLogger(sql, options.timezone ?? "Asia/Ho_Chi_Minh"),
+  });
   let schema: Promise<void> | null = null;
   const ready = () =>
     (schema ??= ensureSchema(sql).catch((error) => {
       schema = null;
       throw error;
     }));
+
+  /** The application's owner, or everyone in the team that owns it. */
+  let owners: Promise<Set<string>> | null = null;
+  async function fetchOwners(): Promise<Set<string>> {
+    if (!options.botToken) return new Set();
+    const response = await request(`${API}/applications/@me`, {
+      headers: { authorization: `Bot ${options.botToken}` },
+    });
+    if (!response.ok) throw new Error(`Could not look up the owner (${response.status})`);
+    const app = (await response.json()) as any;
+    return new Set(app.team ? app.team.members.map((m: any) => m.user.id) : [app.owner?.id]);
+  }
+  const isOwner = async (id: string): Promise<boolean> => {
+    owners ??= fetchOwners();
+    try {
+      return (await owners).has(id);
+    } catch (error) {
+      owners = null; // try again next time
+      console.warn((error as Error).message);
+      return false;
+    }
+  };
 
   /** The page never says who the player is: Discord does, from the code. The token stays on the server. */
   async function identify(code: string): Promise<DiscordUser | Response> {
@@ -69,34 +93,34 @@ export function createActivityHandler(options: ActivityOptions) {
     return (await user.json()) as DiscordUser;
   }
 
-  return async function handle(incoming: Request): Promise<Response> {
-    const code = await readCode(incoming);
-    if (!code) return fail(400, "missing code");
-    const user = await identify(code);
-    if (user instanceof Response) return user;
-
-    await ready();
-    const repo = new PgPlayerRepo(sql);
-    await repo.load([user.id]);
-    const player = repo.get(user.id);
-    // Guests are drawn at random for each battle, so only their number means anything here.
-    const { cards, guests } = resolveDeck(player, CARDS, CARD_INDEX, Math.random);
-    const result: ActivityPlayer = {
-      name: user.global_name ?? user.username,
-      avatarUrl: user.avatar
-        ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128`
+  async function signIn(code: string): Promise<Response> {
+    const found = await identify(code);
+    if (found instanceof Response) return found;
+    const user: ActivityUser = {
+      id: found.id,
+      name: found.global_name ?? found.username,
+      avatarUrl: found.avatar
+        ? `https://cdn.discordapp.com/avatars/${found.id}/${found.avatar}.png?size=128`
         : null,
-      started: hasPlayed(player),
-      coins: player.coins,
-      wins: player.wins,
-      losses: player.losses,
-      owned: Object.keys(player.cards).filter((id) => COLLECTIBLE_CARD_INDEX.has(id)).length,
-      collectible: COLLECTIBLE_CARDS.length,
-      deck: cards
-        .slice(0, cards.length - guests.length)
-        .map(({ name, cost, power }) => ({ name, cost, power })),
-      borrowed: guests.length,
+      owner: await isOwner(found.id),
     };
-    return Response.json(result, { headers: { "cache-control": "no-store" } });
+    await ready();
+    const result: SignIn = { token: issueToken(clientSecret, user), ...(await battles.home(user)) };
+    return json(result);
+  }
+
+  return async function handle(incoming: Request): Promise<Response> {
+    const body = await incoming.json().catch(() => null);
+    try {
+      if (typeof body?.code === "string" && body.code) return await signIn(body.code);
+      if (body?.token === undefined) return fail(400, "missing code or token");
+      const user = readToken(clientSecret, body.token);
+      if (!user) return fail(401, "signed out");
+      await ready();
+      return json(await battles.act(user, body as BattleRequest));
+    } catch (error) {
+      if (error instanceof Refusal) return fail(error.status, error.message);
+      throw error;
+    }
   };
 }

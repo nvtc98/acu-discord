@@ -8,6 +8,6 @@ logs/
 dist/
 build-assets/
 public/activity/main.js
-public/activity/Philosopher-Bold.ttf
+public/activity/gen/
 .vercel/
 .agents/

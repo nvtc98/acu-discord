@@ -1,20 +1,24 @@
-import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { ASSETS_DIR } from "../paths";
 import { MessageFlags, type MessageComponentInteraction } from "discord.js";
 import { type Difficulty } from "../engine/ai";
 import { advanceAiBeats, type AiPlayback } from "../engine/ai-playback";
 import { describeEvents } from "../engine/events";
-import { canPlay, endTurn, forfeit, newGame, playCard } from "../engine/rules";
-import { seedGuaranteedOpening } from "../engine/opening";
+import { canPlay, endTurn, forfeit, playCard } from "../engine/rules";
 import type {
-  CardDef,
   GameEvent,
   GameState,
   LaneIndex,
-  Seat,
 } from "../engine/types";
 import type { VariantId } from "../data/variants";
+import {
+  humanActedThisTurn,
+  loggable,
+  newBattle,
+  pushLog,
+  toStoryBattleState,
+  type NewBattleOpts,
+} from "../game/battle";
 import { applyBattleResult, type Outcome } from "../game/rewards";
 import { ArtLibrary } from "../render/art";
 import { loadPlayerAvatar, type AvatarImage } from "../render/avatar";
@@ -187,25 +191,9 @@ export interface Session {
   dm?: BattleDm;
 }
 
-/**
- * Whether the human has changed anything this turn (plays spend energy and/or shrink the hand; a
- * draw or Phoenix rebirth mints a new uid). Single source of truth for both canReset and the reset
- * guard; never an identity comparison (meaningless after a clone).
- */
-function humanActedThisTurn(cur: GameState, snap: GameState): boolean {
-  const c = cur.players.bottom,
-    s = snap.players.bottom;
-  return (
-    c.hand.length !== s.hand.length ||
-    c.energy !== s.energy ||
-    cur.nextUid !== snap.nextUid
-  );
-}
-
 /** Battles live in memory only, one per user. A restart drops unfinished battles. */
 export const sessions = new Map<string, Session>();
 export const IDLE_MS = 30 * 60 * 1000;
-export const MAX_LOG_LINES = 14;
 
 // The opponent portrait library (mtime-cached, downscaled to 640), pointed at assets/portraits.
 const portraitLib = new ArtLibrary(
@@ -229,34 +217,14 @@ export function purgeIdle(now: number): void {
   }
 }
 
-/** Engine events reduced to ids, so the log stays small and can be replayed. */
-function compactEvent(event: GameEvent): Record<string, unknown> {
-  const e = event as Record<string, unknown>;
-  const out: Record<string, unknown> = { ...e };
-  if ("card" in e) out.card = (e.card as { id: string }).id;
-  if ("destroyed" in e && e.destroyed)
-    out.destroyed = {
-      card: (e.destroyed as { card: { id: string } }).card.id,
-      owner: (e.destroyed as { owner: string }).owner,
-    };
-  return out;
-}
-
 export function logEvents(
   ctx: AppContext,
   session: Session,
   userId: string,
   events: readonly GameEvent[],
 ): void {
-  for (const event of events) {
-    if (event.type === "drew" && event.seat === "top") continue; // the enemy's draws carry no information worth keeping
-    if (event.type === "burned" && event.seat === "top") continue; // likewise the enemy's overflow burns
-    ctx.log.game("battle_event", {
-      userId,
-      battleId: session.id,
-      ...compactEvent(event),
-    });
-  }
+  for (const event of loggable(events))
+    ctx.log.game("battle_event", { userId, battleId: session.id, ...event });
 }
 
 /** True when the session, as returned by startBattle, is waiting on the opponent's opening turn. */
@@ -312,10 +280,6 @@ export async function withImage(
   );
   return { ...screenOf(session, state), image: image ?? undefined };
 }
-
-export const pushLog = (session: Session, lines: string[]): void => {
-  session.log = lines.slice(-MAX_LOG_LINES);
-};
 
 /**
  * Fires one beat: assembles the contract's single-object `BattleBeat`, awaits `session.onBeat`, and
@@ -468,30 +432,9 @@ async function mirrorStoryBattle(
   await ctx.repo.save(player);
 }
 
-export interface StartBattleOpts {
+export interface StartBattleOpts extends NewBattleOpts {
   ctx: AppContext;
-  userId: string;
   username: string;
-  deck: CardDef[];
-  opponentDeck: CardDef[];
-  difficulty: Difficulty;
-  variants: Record<string, VariantId>;
-  guests?: CardDef[];
-  first?: Seat;
-  /** Card ids to force into the opponent's (top seat) opening hand. Omitted = none. GENERAL per-NPC. */
-  opponentGuaranteedOpening?: readonly string[];
-  /** true = the opponent (top seat) takes the first turn, unless an explicit `first` overrides it. GENERAL per-NPC. */
-  opponentGoesFirst?: boolean;
-  /** Where this battle came from. Defaults to "practice" (owner /battle). */
-  origin?: "practice" | "story";
-  /** Opponent portrait asset key (e.g. "enemy1"); null/omitted = placeholder. */
-  opponentPortrait?: string | null;
-  /** The viewer's Discord avatar URL; null/omitted = placeholder. */
-  playerAvatarUrl?: string | null;
-  /** Raw player HUD name; omitted = renderer's "You" default. */
-  playerName?: string;
-  /** Raw opponent HUD name; omitted = renderer's "The Enemy" default. */
-  opponentName?: string;
 }
 
 /**
@@ -502,58 +445,9 @@ export interface StartBattleOpts {
  */
 export function startBattle(opts: StartBattleOpts): Session {
   const { ctx } = opts;
-  // An explicit `first` always wins; else `opponentGoesFirst` forces "top"; else the random default.
-  // When `opponentGoesFirst` resolves the seat, ctx.rng() is NOT consumed (preserves the stream for
-  // callers that do not opt in; /battle never sets it, so its random first-mover is unchanged).
-  const first: Seat =
-    opts.first ??
-    (opts.opponentGoesFirst ? "top" : ctx.rng() < 0.5 ? "bottom" : "top");
-  const now = Date.now();
-  purgeIdle(now);
-  const game = newGame(
-    { bottom: opts.deck, top: opts.opponentDeck },
-    first,
-    ctx.rng,
-  );
-  // Seed the opponent's guaranteed opening cards AFTER the deal and BEFORE the opening animation plays,
-  // so if the NPC moves first it already holds the guaranteed card when its opening turn animates. HOLD only.
-  if (opts.opponentGuaranteedOpening?.length)
-    seedGuaranteedOpening(game.state, "top", opts.opponentGuaranteedOpening);
+  const { session, first } = newBattle(opts, ctx.rng);
   const guests = opts.guests ?? [];
-  const session: Session = {
-    id: randomBytes(3).toString("hex"),
-    state: game.state,
-    difficulty: opts.difficulty,
-    selectedUid: null,
-    variants: opts.variants,
-    log: [],
-    touched: now,
-    userId: opts.userId,
-    origin: opts.origin ?? "practice",
-    opponentPortrait: opts.opponentPortrait ?? null,
-    playerAvatarUrl: opts.playerAvatarUrl ?? null,
-    playerAvatarImage: undefined,
-    playerName: opts.playerName,
-    opponentName: opts.opponentName,
-    turnSnapshot: null,
-    turnStartLog: null,
-  };
-  const opening = [
-    first === "bottom" ? "You go first." : "The enemy goes first.",
-    ...(guests.length > 0
-      ? [
-          `${guests.length} guest card${guests.length === 1 ? "" : "s"} fill your deck for this battle. They are not added to your collection.`,
-        ]
-      : []),
-  ];
-  pushLog(session, opening);
-  // When the human is the first mover there is no enemy opening to animate: capture the pre-play
-  // snapshot for Reset turn here. When the opponent opens (state.active === "top"), this block is
-  // skipped and the snapshot is captured at the end of the opening animation (restoreHumanControls).
-  if (session.state.active === "bottom" && !session.state.winner) {
-    session.turnSnapshot = structuredClone(session.state);
-    session.turnStartLog = [...session.log];
-  }
+  purgeIdle(session.touched);
   sessions.set(opts.userId, session);
 
   ctx.log.game("battle_started", {
@@ -568,18 +462,6 @@ export function startBattle(opts: StartBattleOpts): Session {
     origin: session.origin,
   });
   return session;
-}
-
-/** Serialise the live session into the persisted StoryBattleState (variants/avatar are not stored). */
-export function toStoryBattleState(session: Session): StoryBattleState {
-  return {
-    kind: "cave",
-    state: structuredClone(session.state),
-    selectedUid: session.selectedUid,
-    log: [...session.log],
-    difficulty: session.difficulty,
-    opponentPortrait: session.opponentPortrait,
-  };
 }
 
 /**

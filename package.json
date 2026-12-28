@@ -10,6 +10,7 @@
     "dev": "tsx watch --env-file=.env src/index.ts",
     "start": "tsx --env-file=.env src/index.ts",
     "deploy:say": "tsx --env-file=.env scripts/deploy-say-command.ts",
+    "dev:activity": "tsx scripts/dev-activity.ts",
     "build:vercel": "tsx scripts/build-vercel.ts",
     "migrate:neon": "tsx --env-file=.env scripts/migrate-to-neon.ts",
     "deploy": "tsx --env-file=.env src/deploy-commands.ts",

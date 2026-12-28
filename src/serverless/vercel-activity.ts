@@ -15,6 +15,8 @@ export function POST(request: Request): Promise<Response> {
     sql: neonSql(requireEnv("DATABASE_URL")),
     clientId: requireEnv("DISCORD_CLIENT_ID"),
     clientSecret: requireEnv("DISCORD_CLIENT_SECRET"),
+    botToken: requireEnv("DISCORD_TOKEN"),
+    timezone: process.env.BOT_TZ?.trim(),
   });
   return handler(request);
 }
