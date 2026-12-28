@@ -114,7 +114,7 @@ export function abilityText(ability: Ability | undefined): string {
       case "wicked":
         return "Passive: If this card moves during a turn, it gains +2 power (at most once per turn).";
       case "reflecting":
-        return "Passive: When an enemy push displaces this, shove a random other lane one step.";
+        return "Passive: When an enemy push displaces this, shove a random other lane one step toward the enemy.";
       case "costReduction":
         return effect.amount === 1
           ? "Passive: Your cards cost 1 less (minimum 0)."

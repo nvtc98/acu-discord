@@ -392,8 +392,8 @@ describe("Reflecting Eyes / reflecting", () => {
     // Reflecting is bottom-owned in lane 0; a top play into lane 0 shoves the column, displacing it.
     const reflInst = instance(def("REF", 4, 6, reflecting()), "bottom");
     setLane(state, 0, [reflInst, null, instance(def("P", 1, 1), "bottom")]);
-    // One other lane holds an enemy card at the far edge (cell 0 for a top-owned card is its own
-    // edge; a bottom-actor phantom push toward cell 0 shoves a top card toward the top edge).
+    // Both other lanes hold an enemy card on the enemy's own edge (cell 0): the answer pushes toward
+    // the attacker, so whichever lane is picked, that card falls off.
     setLane(state, 1, [instance(def("VIC", 1, 1), "top"), null, null]);
     setLane(state, 2, [instance(def("VIC2", 1, 1), "top"), null, null]);
     const before = state.destroyedCount;
@@ -415,8 +415,42 @@ describe("Reflecting Eyes / reflecting", () => {
     );
     expect(answers.length).toBe(1);
     // Reflecting was displaced (moved to a different cell or off), so the beat changed the board.
-    expect(after.destroyedCount).toBeGreaterThanOrEqual(before);
+    expect(after.destroyedCount).toBe(before + 1);
   });
+
+  it.each([
+    { attacker: "top", owner: "bottom", ownerEdge: 2, attackerEdge: 0 },
+    { attacker: "bottom", owner: "top", ownerEdge: 0, attackerEdge: 2 },
+  ] as const)(
+    "pushes the other lane back toward the $attacker attacker, not toward its own side",
+    ({ attacker, owner, ownerEdge, attackerEdge }) => {
+      const state = emptyGame(attacker);
+      // Full lane, Reflecting on the edge nearest its owner: the entry push shoves it off the board.
+      const lane0: Cell[] = [null, null, null];
+      lane0[attackerEdge] = instance(def("E1", 1, 1), attacker);
+      lane0[1] = instance(def("E2", 1, 1), attacker);
+      lane0[ownerEdge] = instance(def("REF", 4, 6, reflecting()), owner);
+      setLane(state, 0, lane0);
+      // Both candidate lanes are identical, so the random pick does not matter.
+      for (const l of [1, 2] as LaneIndex[]) {
+        const cells: Cell[] = [null, null, null];
+        cells[attackerEdge] = instance(def(`FOE${l}`, 1, 1), attacker);
+        cells[ownerEdge] = instance(def(`ALLY${l}`, 1, 1), owner);
+        setLane(state, l, cells);
+      }
+
+      const { state: after } = play(state, attacker, def("ATK", 1, 1), 0);
+
+      expect(findByOwner(after, "REF")).toHaveLength(0);
+      // The attacker's card fell off the attacker's edge; no ally of Reflecting was lost.
+      expect(findByOwner(after, "FOE")).toHaveLength(1);
+      expect(findByOwner(after, "ALLY")).toHaveLength(2);
+      const pushed = ([1, 2] as LaneIndex[]).find(
+        (l) => !after.lanes[l].some((c) => c?.def.id.startsWith("FOE")),
+      )!;
+      expect(after.lanes[pushed][1]?.def.id).toBe(`ALLY${pushed}`);
+    },
+  );
 
   it("no-ops with an ability event when the targeted lane is empty", () => {
     const state = emptyGame();

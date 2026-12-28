@@ -302,7 +302,8 @@ describe("Bedrock Eyes push immunity", () => {
     state.active = "top";
     // Reflecting is bottom-owned in lane 0; a top play into lane 0 displaces it and fires a phantom
     // push on a RANDOM other lane. Put the immune wall in BOTH other lanes so whichever is picked,
-    // the immune card survives (top's far edge is cell 2, with a card behind it at cell 1).
+    // the immune card survives (the answer pushes toward the attacker's edge, cell 0, with a card
+    // behind it at cell 1).
     const reflecting: Ability = {
       timing: "continuous",
       effect: { kind: "reflecting" },
@@ -310,14 +311,14 @@ describe("Bedrock Eyes push immunity", () => {
     const reflInst = instance(def("REF", 4, 6, reflecting), "bottom");
     setLane(state, 0, [reflInst, null, instance(def("P", 1, 1), "bottom")]);
     setLane(state, 1, [
-      null,
-      instance(def("BEHIND1", 1, 1), "top"),
       instance(def("BED", 3, 5, bedrock()), "top"),
+      instance(def("BEHIND1", 1, 1), "top"),
+      null,
     ]);
     setLane(state, 2, [
-      null,
-      instance(def("BEHIND2", 1, 1), "top"),
       instance(def("BED", 3, 5, bedrock()), "top"),
+      instance(def("BEHIND2", 1, 1), "top"),
+      null,
     ]);
     const atk = give(state, "top", def("ATK", 1, 1));
     state.players.top.energy = 1;

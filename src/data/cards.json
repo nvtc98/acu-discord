@@ -1162,7 +1162,7 @@
     "power": 6,
     "ability": "reflecting",
     "kind": "passive",
-    "note": "Khi địch đẩy làm xê dịch thẻ này, đẩy ngẫu nhiên 1 trong 2 cột còn lại đi 1 bước."
+    "note": "Khi địch đẩy làm xê dịch thẻ này, đẩy ngẫu nhiên 1 trong 2 cột còn lại đi 1 bước về phía địch."
   },
   {
     "name": "Relic Eyes",
