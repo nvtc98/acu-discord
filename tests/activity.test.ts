@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { COLLECTIBLE_CARDS } from "../src/data/cards";
+import { CARD_INDEX, CARDS, COLLECTIBLE_CARDS } from "../src/data/cards";
 import { entryPointCommands } from "../src/discord/entry-point";
 import { grantCard, type Player } from "../src/game/player";
 import { createActivityHandler } from "../src/serverless/activity";
 import { PgPlayerRepo } from "../src/serverless/pg-repo";
-import { acquireUserLock, loadSession } from "../src/serverless/stores";
+import { acquireUserLock, loadSession, saveSession } from "../src/serverless/stores";
 import { readToken } from "../src/serverless/activity-token";
 import { COLLECTIBLE_CARD_INDEX } from "../src/data/cards";
+import type { CardDef, GameEvent, GameState, Seat } from "../src/engine/types";
+import { newBattle } from "../src/game/battle";
 import { ensureStory } from "../src/story/engine";
 import { mulberry32 } from "../src/util/rng";
 import type { BattleReply, BattleView } from "../src/activity/types";
+import { deckOf, def, emptyGame, give, instance, setLane } from "./engine-helpers";
 import { testSql } from "./serverless-helpers";
 
 const USER = "123456789012345678";
@@ -177,6 +180,87 @@ describe("battles in the Activity", () => {
       expect(reply.battle).not.toHaveProperty("state");
       reply = await ask({ action: "end", battle: reply.battle.id });
     }
+  });
+
+  describe("the enemy's abilities", () => {
+    const card = (id: string): CardDef => CARD_INDEX.get(id)!;
+    const secrets = (kind: string) => Array.from({ length: 3 }, (_, i) => def(`secret ${kind} ${i}`, 6 + i, 3 + i));
+    const isAbility = (e: GameEvent) => e.type === "ability";
+
+    /**
+     * Ends the player's turn in a battle where `seat` has `on` on the board, cards in hand and a deck.
+     * Nobody can play a card for two turns, so all that happens comes from abilities.
+     */
+    async function endTurnWith(
+      { ask, sql }: Awaited<ReturnType<typeof player>>,
+      seat: Seat,
+      on: CardDef | null,
+      hand: CardDef[] = [],
+    ) {
+      const { session } = newBattle(
+        { userId: USER, deck: [], opponentDeck: [], difficulty: "easy", variants: {}, first: "bottom" },
+        mulberry32(1),
+      );
+      const state: GameState = (session.state = emptyGame("bottom", []));
+      const total = state.bottomStartHP + state.topStartHP;
+      // The seat is losing, which some abilities ask for.
+      state.balance = seat === "top" ? total * 0.7 : total * 0.3;
+      state.turnLock = 3;
+      if (on) setLane(state, 0, [null, instance(on, seat), null]);
+      for (const c of hand) give(state, seat, c);
+      state.players[seat].deck = deckOf(secrets("deck"));
+      await saveSession(sql, session);
+      return ask({ action: "end", battle: session.id });
+    }
+    const texts = (reply: BattleReply, seat: Seat) =>
+      reply.steps
+        .flatMap((s) => s.events)
+        .flatMap((e) => (e.type === "ability" && e.seat === seat ? [`${e.card.name} ${e.text}`] : []));
+
+    it.each([
+      ["chronos-eyes", "destroyed a card from its hand"],
+      ["gentle-eyes", "reduced the cost of a card in its deck by 1"],
+      ["watchers-eyes", "dug a card from the top of the deck"],
+      ["numb-eyes", "destroyed a card from its deck"],
+    ])("says what %s did without naming the card", async (id, text) => {
+      const reply = await endTurnWith(await player(), "top", card(id), secrets("hand"));
+      expect(texts(reply, "top")).toEqual([`${card(id).name} ${text}`]);
+    });
+
+    it("says nothing of an Ancient Eyes waiting in its hand", async () => {
+      const reply = await endTurnWith(await player(), "top", null, [card("ancient-eyes")]);
+      expect(reply.steps.length).toBeGreaterThan(1);
+      expect(JSON.stringify(reply)).not.toContain("Ancient Eyes");
+    });
+
+    it("still names the cards in the player's own lines", async () => {
+      const mine = await player();
+      const line = async (id: string) =>
+        texts(await endTurnWith(mine, "bottom", card(id), [card("ancient-eyes")]), "bottom").join("; ");
+      expect(await line("chronos-eyes")).toContain("destroyed Ancient Eyes from its hand");
+      expect(await line("gentle-eyes")).toMatch(/reduced the cost of SECRET DECK \d in your deck by 1/);
+      expect(await line("watchers-eyes")).toMatch(/dug SECRET DECK \d from the top of the deck/);
+      expect(await line("numb-eyes")).toMatch(/destroyed SECRET DECK \d from your deck/);
+      expect(await line("numb-eyes")).toContain("Ancient Eyes grew cheaper while waiting in hand");
+    });
+
+    it("never names a hidden card, whichever card the enemy has on the board", async () => {
+      const mine = await player();
+      let abilities = 0;
+      for (const on of CARDS) {
+        const hand = [...secrets("hand"), card("ancient-eyes")];
+        const reply = await endTurnWith(mine, "top", on, hand);
+        for (const { events, view } of reply.steps) {
+          abilities += events.filter(isAbility).length;
+          // Only a card that came to the board, by a summon, is no longer hidden.
+          const seen = new Set(view.lanes.flat().flatMap((c) => (c ? [c.def.name] : [])));
+          const said = JSON.stringify(events);
+          for (const { name } of [...hand, ...secrets("deck")])
+            if (!seen.has(name)) expect(said, `${on.name} gives away ${name}`).not.toContain(name);
+        }
+      }
+      expect(abilities).toBeGreaterThan(20);
+    }, 60_000);
   });
 
   it("refuses a move the rules do not allow, and leaves the battle as it was", async () => {
