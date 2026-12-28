@@ -49,8 +49,10 @@ const towards = (seat: Seat): number => (seat === "bottom" ? -1 : 1);
 const transform = (s: Spot): string =>
   `translate3d(${s.x}px, ${s.y}px, 0) rotate(${s.rot}deg) scale(${s.scale})`;
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
-/** Narrower than this, in pixels, a card's rules cannot be read, so it shows only art, name and numbers. */
-const READABLE = 130;
+/** Narrower than this, in pixels, a drawn card's rules cannot be read, so it takes the simpler face with larger letters. */
+const READABLE = 150;
+/** Below this width the rules would hide the art and still be too small to read. */
+const TINY = 76;
 const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
 export interface BattleExits {
@@ -260,7 +262,7 @@ export class Battle {
     if (beside) {
       // One row or two, whichever leaves the cards larger and so easier to read.
       const fit = (rows: number) =>
-        Math.min((zone.width - 20) / (Math.ceil(count / rows) * (w + 8)), (zone.height - 8) / (rows * (h + 8)));
+        Math.min((zone.width + 4) / (Math.ceil(count / rows) * (w + 8)), (zone.height - 8) / (rows * (h + 8)));
       const rows = fit(2) > fit(1) ? 2 : 1;
       const scale = clamp(fit(rows), 0.8, 1.75);
       const perRow = Math.ceil(count / rows);
@@ -306,7 +308,10 @@ export class Battle {
     piece.moving?.cancel();
     Object.assign(piece, { x: to.x, y: to.y, rot: to.rot, scale: to.scale });
     piece.el.style.transform = transform(to);
-    piece.el.classList.toggle("compact", to.scale * this.size.w < READABLE);
+    const width = to.scale * this.size.w;
+    piece.el.classList.toggle("compact", width < READABLE);
+    piece.el.classList.toggle("tiny", width < TINY);
+    piece.el.style.setProperty("--scale", String(to.scale));
     if (!ms || still()) return Promise.resolve();
     const moving = piece.el.animate(
       [{ transform: from === "none" ? transform(to) : from }, { transform: transform(to) }],
