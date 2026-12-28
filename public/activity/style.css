@@ -343,7 +343,7 @@ dd {
     "foe board meter info" auto
     "log board meter hand" 1fr
     "me board meter controls" auto
-    / minmax(150px, 210px) auto 38px minmax(0, 1fr);
+    / clamp(150px, 17%, 210px) auto 38px minmax(0, 1fr);
   gap: 6px 14px;
   padding: 8px 14px;
 }
@@ -666,20 +666,47 @@ dd {
   right: 0;
 }
 
-/* Too small for the rules: the art fills the card, and name and numbers grow instead. */
+/* Too small for the drawn frame: name and rules sit on the foot of the art, and take the height they need.
+   Letters keep a readable size on screen, so --scale undoes the scaling of cards in the hand. */
+.compact .front {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
 .compact .frame,
-.compact .text {
+.compact .text:empty,
+.tiny .text {
   display: none;
 }
 .compact .name {
-  top: auto;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 24%;
-  padding: 0 0.4em;
-  background: radial-gradient(80% 160% at 50% 50%, var(--title-light), var(--title-dark));
-  font-size: calc(var(--w) * 0.115);
+  position: relative;
+  inset: auto;
+  height: auto;
+  padding: 0.22em 0.3em;
+  background: linear-gradient(90deg, var(--title-dark), var(--title-light) 50%, var(--title-dark));
+  font-size: calc(max(9.5px, var(--w) * 0.092 * var(--scale, 1)) / var(--scale, 1));
+}
+.compact .text {
+  --least: 8.5px;
+  --share: 0.08;
+  position: relative;
+  inset: auto;
+  flex: none;
+  padding: 0.3em 0.35em 0.45em;
+  background: #0b0910e6;
+  font-size: calc(max(var(--least), var(--w) * var(--share) * var(--scale, 1)) / var(--scale, 1));
+  line-height: 1.1;
+}
+.compact .text.long {
+  --least: 8px;
+  --share: 0.074;
+}
+.compact .text.longest {
+  --least: 7.5px;
+  --share: 0.068;
+}
+.tiny .name {
+  padding: 0.5em 0.3em;
 }
 .compact .cost,
 .compact .power {

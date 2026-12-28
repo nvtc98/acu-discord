@@ -1,4 +1,4 @@
-/** How a card looks. The stylesheet leaves out frame and rules where a card is too small to read. */
+/** How a card looks. The stylesheet swaps the drawn frame for larger letters where a card is small. */
 import { cardFaction, cardText } from "../engine/abilities";
 import type { CardDef } from "../engine/types";
 import { el } from "./dom";
