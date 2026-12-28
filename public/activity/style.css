@@ -157,6 +157,34 @@ button.primary:hover:not(:disabled) {
   font-size: 24px;
 }
 
+.home header .quiet {
+  margin-left: auto;
+}
+
+.sound-panel {
+  width: min(300px, calc(100vw - 32px));
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 14px 40px #000d;
+}
+.sound-panel label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+}
+.sound-panel span {
+  width: 60px;
+}
+.sound-panel input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--gold);
+}
+
 .choices {
   display: grid;
   gap: 10px;
@@ -948,6 +976,17 @@ dd {
   font-weight: 400;
   font-size: 15px;
   white-space: nowrap;
+}
+.battle[data-mode="tall"] .small {
+  gap: 0;
+}
+.battle[data-mode="tall"] .quiet {
+  padding: 0 6px;
+  font-size: 14px;
+}
+.battle[data-mode="tall"] .end {
+  min-width: 100px;
+  padding: 0 10px;
 }
 .quiet.sure {
   border-color: var(--theirs);

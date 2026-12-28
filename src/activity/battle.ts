@@ -17,6 +17,7 @@ import { describe, face, portrait } from "./card";
 import { avatar, button, el } from "./dom";
 import { logEntry, note } from "./log";
 import { EASE, play, reduced, Sparks, still, wait } from "./motion";
+import { setHeat, sound, soundButton } from "./sound";
 import type { BattleReply, BattleStep, BattleView, CardView } from "./types";
 
 interface Spot {
@@ -86,6 +87,8 @@ export class Battle {
   /** The work that has to finish before the next move can start. */
   private turn: Promise<void> = Promise.resolve();
   private inspectTimer = 0;
+  /** The last entry of the log when the player's turn began. */
+  private turnMark: Element | null = null;
 
   constructor(
     reply: BattleReply,
@@ -147,7 +150,7 @@ export class Battle {
       this.board,
       el("div", "info", hud.turn, this.pips),
       this.log,
-      el("div", "controls", this.endButton, el("div", "small", this.undoButton, this.forfeitButton, leave)),
+      el("div", "controls", this.endButton, el("div", "small", this.undoButton, this.forfeitButton, soundButton(), leave)),
       this.hand,
       this.layer,
       this.sparks.canvas,
@@ -170,6 +173,7 @@ export class Battle {
   }
 
   close(): void {
+    setHeat(0);
     this.resizer.disconnect();
     clearTimeout(this.inspectTimer);
   }
@@ -390,6 +394,7 @@ export class Battle {
     this.pieces.delete(piece.card.uid);
     setTimeout(() => {
       const edge = clamp(y + direction * this.size.h * 0.5, 4, this.root.clientHeight - 4);
+      sound("fall");
       this.sparks.burst(x, edge, { count: 40, colors: [...COLORS[piece.card.owner], "#ffb45e", "#ffe0a8"], angle: Math.PI * (down ? 0.5 : -0.5), spread: 3, speed: 260, width: w });
       const lip = this.lanes[lane].querySelector(down ? ".near" : ".far")!;
       void play(lip, [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: 800 });
@@ -413,6 +418,7 @@ export class Battle {
   private shatter(piece: Piece): Promise<void> {
     const { x, y } = this.middle(piece);
     this.pieces.delete(piece.card.uid);
+    sound("shatter");
     this.sparks.burst(x, y, { count: 40, colors: [...COLORS[piece.card.owner], "#fff"], spread: Math.PI * 2, speed: 240, width: this.size.w * 0.8 });
     return play(
       piece.body,
@@ -457,6 +463,7 @@ export class Battle {
       const landing = this.move(piece, target, 190, EASE.in);
       await landing;
       piece.el.classList.remove("lifted");
+      sound("land");
       this.sparks.ring(hit.x, hit.y, this.size.w * 0.95, COLORS[seat][0]);
       this.sparks.burst(hit.x, hit.y + this.size.h * 0.45, { count: 16, colors: COLORS[seat], spread: 2.6, speed: 150, width: this.size.w });
       this.shake(2.5);
@@ -471,12 +478,14 @@ export class Battle {
     const ms = 400;
     const jobs: Promise<void>[] = [this.move(piece, target, ms, EASE.shove)];
     jobs.push(this.squash(piece, way, 0.9, 40));
+    sound("ram");
     this.sparks.burst(hit.x, edge + way * this.size.h * 0.02, { count: 24, colors: [...GOLD, ...COLORS[seat]], angle: (way * Math.PI) / 2, spread: 2.9, speed: 230, width: this.size.w * 0.9 });
     this.shake(3 + chain.length);
     chain.forEach(({ card, cell }, i) => {
       const other = this.pieces.get(card!.uid);
       if (!other) return;
       const delay = 26 + i * 48;
+      sound("knock", delay, i);
       other.el.style.zIndex = String(40 - i);
       jobs.push(this.squash(other, way, 0.88, delay));
       const to = after.findIndex((c) => c?.uid === card!.uid);
@@ -524,6 +533,7 @@ export class Battle {
 
   /** The enemy's card comes from its side face down, turns over long enough to be read, then goes in. */
   private async enemyPlays(event: Extract<GameEvent, { type: "played" }>): Promise<void> {
+    sound("reveal");
     const from = this.centre(this.foe);
     const card: CardView = { uid: event.uid, owner: "top", def: event.card, cost: event.card.cost, power: event.card.power, variant: "metal", lanes: [] };
     const piece = this.add(card, this.spot(from.x, from.y, -8, 0.35), true);
@@ -553,6 +563,7 @@ export class Battle {
     hand.forEach((card, i) => {
       const piece = this.add(card, this.spot(deck.x, deck.y, 0, 0.4));
       piece.el.style.zIndex = String(20 + i);
+      sound("draw", i * 80);
       void this.move(piece, this.handSpot(i, hand.length), 420, EASE.out, i * 80);
     });
     await wait(420 + hand.length * 80);
@@ -573,6 +584,7 @@ export class Battle {
     this.view = reply.battle;
     if (reply.result) return this.finish(reply);
     if (steps.length && this.view.active === "bottom" && !own) await this.announce("Your turn", "mine");
+    if (!own) this.turnMark = this.log.lastElementChild;
     this.release();
   }
 
@@ -587,13 +599,17 @@ export class Battle {
     for (const event of events) {
       const line = logEntry(event);
       if (line) this.write(line);
-      if (event.type === "ability") this.glow(event.card.id, event.seat);
+      if (event.type === "ability") {
+        sound("ability");
+        this.glow(event.card.id, event.seat);
+      }
     }
     const shifts = events.filter((e) => e.type === "tide_shifted");
     if (shifts.length) await this.clash();
     await this.change(view);
     if (shifts.length) {
       const pull = shifts.reduce((sum, e) => sum + (e.type === "tide_shifted" ? e.rawDelta : 0), 0);
+      if (pull) sound(pull > 0 ? "tide-good" : "tide-bad");
       if (pull) this.float(String(Math.abs(pull)), this.centre(this.meter.querySelector(".mark")!), pull > 0 ? "gain big" : "loss big");
       await wait(520);
     }
@@ -680,6 +696,7 @@ export class Battle {
     next.me.hand.forEach((card, i, all) => {
       const piece = this.pieces.get(card.uid);
       if (piece) return this.dress(piece, card, true);
+      sound("draw", drawn * 90);
       const born = this.add(card, this.spot(deck.x, deck.y, 0, 0.35));
       jobs.push(this.move(born, this.handSpot(i, all.length), 460, EASE.out, drawn * 90));
       jobs.push(play(born.body, [{ transform: "perspective(700px) rotateY(90deg)" }, { transform: "perspective(700px) rotateY(0)" }], { duration: 420, delay: drawn * 90, easing: EASE.out }));
@@ -706,6 +723,7 @@ export class Battle {
     set(hud.foePower, view.opponent.power);
     set(hud.myDeck, view.me.deck);
     set(hud.myPower, view.me.power);
+    if (!view.winner) setHeat(view.turn > view.maxTurns - 4 ? 1 : view.turn > 5 ? 0.6 : 0.3);
     set(hud.turn, `Turn ${view.turn} / ${view.maxTurns}`);
     set(hud.myShare, view.balance);
     set(hud.foeShare, view.total - view.balance);
@@ -735,7 +753,13 @@ export class Battle {
     this.log.scrollTop = this.log.scrollHeight;
   }
 
+  /** Takes back what the log says about the turn that was just undone. */
+  private forgetTurn(): void {
+    while (this.log.lastElementChild && this.log.lastElementChild !== this.turnMark) this.log.lastElementChild.remove();
+  }
+
   private async announce(text: string, kind: string): Promise<void> {
+    sound(kind === "mine" ? "my-turn" : "foe-turn");
     if (reduced.matches) return this.write(text);
     this.banner.className = `banner ${kind}`;
     this.banner.textContent = text;
@@ -756,6 +780,8 @@ export class Battle {
     this.select(null);
     this.showNumbers();
     const { outcome, coins } = result!;
+    setHeat(0);
+    sound(outcome === "won" ? "won" : "lost");
     const title = { won: "Victory", lost: "Defeat", draw: "Draw" }[outcome];
     const { exits } = this;
     const leave = () => {
@@ -799,7 +825,8 @@ export class Battle {
       try {
         await ahead?.();
         const reply = await answer;
-        await this.playBack(reply.steps, reply, ahead !== undefined);
+        if (ask.action === "reset") this.forgetTurn();
+        await this.playBack(reply.steps, reply, ask.action === "play" || ask.action === "reset");
       } catch (error) {
         await this.recover(error);
       }
@@ -904,6 +931,7 @@ export class Battle {
       if (!started) {
         if (Math.hypot(at.x - start.x, at.y - start.y) < 6) return;
         started = true;
+        sound("pick");
         piece.el.blur();
         this.select(null);
         this.inspect(null);
@@ -952,7 +980,10 @@ export class Battle {
     if (lane !== null && card && !this.busy && card.lanes.includes(lane)) return this.playCard(piece, lane);
     if (lane !== null && card && !this.busy) this.write(this.whyNot(card));
     piece.el.classList.remove("lifted");
-    if (card) this.settle(320);
+    if (card) {
+      sound("back");
+      this.settle(320);
+    }
   }
 
   /** Marks where the card may go. */

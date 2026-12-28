@@ -2,6 +2,7 @@
 import { DiscordSDK } from "@discord/embedded-app-sdk";
 import * as api from "./api";
 import { Battle } from "./battle";
+import { listenForSound } from "./sound";
 import type { BattleReply, Home } from "./types";
 import { homeView, messageView } from "./view";
 
@@ -93,4 +94,5 @@ async function start(): Promise<void> {
   }
 }
 
+listenForSound();
 void start();

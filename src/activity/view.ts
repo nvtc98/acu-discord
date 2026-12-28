@@ -2,6 +2,7 @@
 import type { Difficulty } from "../engine/ai";
 import { describe, face } from "./card";
 import { avatar, button, el, type Child } from "./dom";
+import { soundButton } from "./sound";
 import type { CardView, Home } from "./types";
 
 export interface HomeActions {
@@ -66,7 +67,7 @@ function choices({ player, battle }: Home, actions: HomeActions): HTMLElement {
 
 export function homeView(home: Home, actions: HomeActions, error = ""): Child[] {
   const { player } = home;
-  const side = el("div", "home-side", el("header", "", avatar(player.name, player.avatarUrl), el("h1", "", player.name)));
+  const side = el("div", "home-side", el("header", "", avatar(player.name, player.avatarUrl), el("h1", "", player.name), soundButton()));
   if (error) {
     const alert = el("p", "error", error);
     alert.setAttribute("role", "alert");
