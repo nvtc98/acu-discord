@@ -92,6 +92,50 @@ export class Score {
     this.hiss(at, "lowpass", 900, 120, 0.09, level * 0.5, out);
   }
 
+  /**
+   * A cow: a reed-like voice through the two resonances of a mouth that opens from "mmm" to "ooo" and shuts again.
+   * The pitch runs through `from`, `peak` and `to`.
+   */
+  private moo(at: number, [from, peak, to]: readonly [number, number, number], length: number, level: number, out: AudioNode): void {
+    const { ctx } = this;
+    const end = at + length;
+    const voice = ctx.createOscillator();
+    voice.type = "sawtooth";
+    voice.frequency.setValueAtTime(from, at);
+    voice.frequency.linearRampToValueAtTime(peak, at + length * 0.35);
+    voice.frequency.exponentialRampToValueAtTime(to, end);
+    const wobble = ctx.createOscillator();
+    const sway = ctx.createGain();
+    wobble.frequency.value = 6;
+    sway.gain.value = peak * 0.022;
+    wobble.connect(sway).connect(voice.frequency);
+
+    const breath = ctx.createGain();
+    breath.gain.setValueAtTime(0.0001, at);
+    breath.gain.linearRampToValueAtTime(level * 0.45, at + length * 0.1);
+    breath.gain.linearRampToValueAtTime(level, at + length * 0.35);
+    breath.gain.linearRampToValueAtTime(level * 0.7, at + length * 0.7);
+    breath.gain.linearRampToValueAtTime(0.0001, end);
+    breath.connect(out);
+    // A small cow has a small mouth, whose resonances lie higher.
+    const mouth = Math.min(1.5, Math.max(0.85, (peak / 160) ** 0.4));
+    for (const [shut, open, q, share] of [[230, 470, 3, 1], [560, 930, 5, 0.75], [2100, 2400, 6, 0.16]]) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.Q.value = q;
+      filter.frequency.setValueAtTime(shut * mouth, at);
+      filter.frequency.linearRampToValueAtTime(open * mouth, at + length * 0.4);
+      filter.frequency.linearRampToValueAtTime(shut * mouth, end);
+      const part = ctx.createGain();
+      part.gain.value = share;
+      voice.connect(filter).connect(part).connect(breath);
+    }
+    for (const o of [voice, wobble]) {
+      o.start(at);
+      o.stop(end + 0.02);
+    }
+  }
+
   // ---------------------------------------------------------------- music
 
   /** Plays one sixteenth of the piece. `heat` runs from 0 on the first screen to 1 in a battle's last turns. */
@@ -149,6 +193,7 @@ export class Score {
 
   // ---------------------------------------------------------------- sounds
 
+  /** `strength` is how far along a chain a knock is and, for a cow, its size from 0 to 3. */
   play(sound: Sound, at: number, strength = 1): void {
     const { effects: out } = this;
     switch (sound) {
@@ -218,6 +263,31 @@ export class Score {
         [62, 61, 57, 53, 50].forEach((note, i) => this.bell(at + i * 0.26, note, 2.2, 0.12, out, false));
         this.drum(at + 1.05, 0.5, out, 90);
         break;
+
+      // The Bò Tuôi, see src/activity/cows.ts.
+      case "moo": {
+        const [pitch, length] = COWS[strength];
+        this.moo(at, [pitch * 0.8, pitch, pitch * 0.68], length, 0.55, out);
+        if (strength === 3) this.hiss(at + 0.1, "lowpass", 500, 1800, 0.9, 0.3, out, 0.35);
+        break;
+      }
+      case "moo-up": {
+        const [pitch, length] = COWS[strength];
+        this.hiss(at, "bandpass", 300, 2600, 0.42, 0.35, out, 0.36);
+        this.moo(at + 0.1, [pitch * 0.6, pitch * 1.25, pitch * 1.1], length, 0.62, out);
+        this.drum(at + 0.42, 0.5, out, 110);
+        break;
+      }
+      case "moo-fall": {
+        const [pitch] = COWS[strength];
+        this.moo(at, [pitch * 1.25, pitch * 1.5, pitch * 0.5], 1, 0.5, out);
+        break;
+      }
+      case "moo-hurt": {
+        const [pitch] = COWS[strength];
+        this.moo(at, [pitch * 1.3, pitch * 1.75, pitch * 1.2], 0.3, 0.55, out);
+        break;
+      }
 
       // The abilities of single cards, in time with src/activity/effects-*.ts.
       case "ocean-eyes":
@@ -318,9 +388,19 @@ export type BargainSound =
 /** Cards with a sound and an effect of their own, by card id. */
 export type CardSound = EternalSound | BargainSound;
 
+export type CowSound = "moo" | "moo-up" | "moo-fall" | "moo-hurt";
+
 export type Sound =
   | "click" | "pick" | "back" | "draw" | "reveal" | "land" | "ram" | "knock" | "fall" | "shatter"
-  | "ability" | "my-turn" | "foe-turn" | "tide-good" | "tide-bad" | "won" | "lost" | CardSound;
+  | "ability" | "my-turn" | "foe-turn" | "tide-good" | "tide-bad" | "won" | "lost" | CardSound | CowSound;
+
+/** Pitch in hertz and length in seconds of a cow's moo, by its size. */
+const COWS = [
+  [265, 0.5],
+  [180, 0.7],
+  [145, 0.85],
+  [105, 1.15],
+] as const;
 
 const hertz = (note: number): number => 440 * 2 ** ((note - 69) / 12);
 

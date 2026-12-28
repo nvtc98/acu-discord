@@ -14,6 +14,7 @@ import {
 } from "../engine/types";
 import * as api from "./api";
 import { describe, face, portrait, READABLE, TINY } from "./card";
+import { grown, moo } from "./cows";
 import { avatar, button, el } from "./dom";
 import { hasEffect, prepare } from "./effects";
 import type { Table } from "./cast";
@@ -340,6 +341,7 @@ export class Battle {
     const before = piece.card;
     piece.card = card;
     if (before.def.id !== card.def.id) {
+      if (tell) grown(before, card);
       const change = () => piece.body.querySelector(".front")!.replaceWith(face(card));
       if (tell && !still()) {
         void play(piece.body, [{ transform: "scaleX(1)" }, { transform: "scaleX(0)", filter: "brightness(3)" }], { duration: 170, easing: EASE.in, fill: "none" }).then(() => {
@@ -425,6 +427,7 @@ export class Battle {
     setTimeout(() => {
       const edge = clamp(y + direction * this.size.h * 0.5, 4, this.root.clientHeight - 4);
       sound("fall");
+      moo(piece.card, "moo-fall");
       this.sparks.burst(x, edge, { count: 40, colors: [...COLORS[piece.card.owner], "#ffb45e", "#ffe0a8"], angle: Math.PI * (down ? 0.5 : -0.5), spread: 3, speed: 260, width: w });
       const lip = this.lanes[lane].querySelector(down ? ".near" : ".far")!;
       void play(lip, [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: 800 });
@@ -449,6 +452,7 @@ export class Battle {
     const { x, y } = this.middle(piece);
     this.pieces.delete(piece.card.uid);
     sound("shatter");
+    moo(piece.card, "moo-hurt");
     this.sparks.burst(x, y, { count: 40, colors: [...COLORS[piece.card.owner], "#fff"], spread: Math.PI * 2, speed: 240, width: this.size.w * 0.8 });
     return play(
       piece.body,
@@ -494,6 +498,7 @@ export class Battle {
       await landing;
       piece.el.classList.remove("lifted");
       sound("land");
+      moo(piece.card, "moo", 60);
       this.sparks.ring(hit.x, hit.y, this.size.w * 0.95, COLORS[seat][0]);
       this.sparks.burst(hit.x, hit.y + this.size.h * 0.45, { count: 16, colors: COLORS[seat], spread: 2.6, speed: 150, width: this.size.w });
       this.shake(2.5);
@@ -509,6 +514,7 @@ export class Battle {
     const jobs: Promise<void>[] = [this.move(piece, target, ms, EASE.shove)];
     jobs.push(this.squash(piece, way, 0.9, 40));
     sound("ram");
+    moo(piece.card, "moo", 90);
     this.sparks.burst(hit.x, edge + way * this.size.h * 0.02, { count: 24, colors: [...GOLD, ...COLORS[seat]], angle: (way * Math.PI) / 2, spread: 2.9, speed: 230, width: this.size.w * 0.9 });
     this.shake(3 + chain.length);
     chain.forEach(({ card, cell }, i) => {
@@ -726,6 +732,7 @@ export class Battle {
       const piece = this.pieces.get(uid);
       if (!piece) {
         const born = this.add(card, spot);
+        moo(card, "moo");
         const { x, y } = this.middle(spot);
         this.sparks.ring(x, y, this.size.w, COLORS[card.owner][0]);
         jobs.push(play(born.body, [{ transform: "scale(.3)", opacity: 0, filter: "brightness(3)" }, { transform: "none", opacity: 1, filter: "none" }], { duration: 380, easing: EASE.back }));
