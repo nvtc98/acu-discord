@@ -138,9 +138,29 @@ export function viewOf(session: Session, state: GameState = session.state): Batt
   };
 }
 
-/** Leaves out what the player must not know: the enemy's draws and what it burned. */
+/** Ability texts that name a card from the enemy's hand or deck, and what the player is told instead. */
+const ENEMY_SECRETS: readonly (readonly [RegExp, string])[] = [
+  [/^destroyed .+ from its hand$/, "destroyed a card from its hand"], // Chronos Eyes
+  [/^reduced the cost of .+ in your deck by 1$/, "reduced the cost of a card in its deck by 1"], // Gentle Eyes
+  [/^dug .+ from the top of the deck$/, "dug a card from the top of the deck"], // Watcher's Eyes
+  [/^destroyed .+ from your deck$/, "destroyed a card from its deck"], // Numb Eyes
+];
+/** Ancient Eyes says this from the hand, so the event alone gives away that the enemy holds it. */
+const FROM_THE_HAND = "grew cheaper while waiting in hand";
+
+/**
+ * Leaves out what the player must not know: the enemy's draws, what it burned, and the names of cards
+ * in its hand and deck. The chat words the same events itself and does show those names.
+ */
 const visible = (events: readonly GameEvent[]): GameEvent[] =>
-  events.filter((e) => !((e.type === "drew" || e.type === "burned") && e.seat === "top"));
+  events.flatMap((e) => {
+    if (!("seat" in e) || e.seat !== "top") return [e];
+    if (e.type === "drew" || e.type === "burned") return [];
+    if (e.type !== "ability") return [e];
+    if (e.text === FROM_THE_HAND) return [];
+    const secret = ENEMY_SECRETS.find(([pattern]) => pattern.test(e.text));
+    return [secret ? { ...e, text: secret[1] } : e];
+  });
 
 export function createBattles(options: {
   sql: Sql;
