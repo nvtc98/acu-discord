@@ -101,6 +101,7 @@ export class Battle {
     deck: (seat) => this.pile(seat, seat === "bottom" ? this.hud.myDeck : this.hud.foeDeck),
     hand: (seat) => (seat === "bottom" ? this.centre(this.hand) : this.pile(seat, this.hud.foeHand)),
     mark: () => this.centre(this.meter.querySelector(".mark")!),
+    shake: (strength) => this.shake(strength),
     say: (text, at, kind) => this.float(text, at, kind),
   };
 
@@ -708,6 +709,7 @@ export class Battle {
       if (!piece) continue;
       const exit = leaving?.get(uid);
       if (exit) {
+        moo(piece.card, "moo-hurt");
         jobs.push(exit.then(() => this.drop(piece)));
         continue;
       }

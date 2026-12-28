@@ -320,7 +320,38 @@ const astral: Effect = {
 
 // ---------------------------------------------------------------- Evil Eyes
 
-/** The third eye opens over a whirlpool of dark, and lashes out to the costliest cards, which burn violet. */
+/** A glass bead against the evil eye: dark blue, white, light blue, black. `open` is how far it is open, `look` where it looks. */
+function bead(ctx: Brush, x: number, y: number, r: number, open: number, look: Point): void {
+  if (r <= 0 || open <= 0) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, Math.min(1, open));
+  const disc = (px: number, py: number, size: number, color: string | CanvasGradient) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(px * r, py * r, size * r, 0, TAU);
+    ctx.fill();
+  };
+  const glass = ctx.createRadialGradient(-r * 0.35, -r * 0.4, 0, 0, 0, r);
+  glass.addColorStop(0, "#3f7dff");
+  glass.addColorStop(0.55, "#1540c8");
+  glass.addColorStop(1, "#071a70");
+  disc(0, 0, 1, glass);
+  disc(look.x * 0.6, look.y * 0.6, 0.64, "#f7fbff");
+  disc(look.x, look.y, 0.43, "#4db8f5");
+  disc(look.x * 1.3, look.y * 1.3, 0.21, "#05070f");
+  // Light on the glass.
+  disc(look.x - 0.07, look.y - 0.09, 0.06, "#ffffff");
+  ctx.strokeStyle = "#ffffffb0";
+  ctx.lineCap = "round";
+  ctx.lineWidth = r * 0.08;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.83, Math.PI * 1.08, Math.PI * 1.42);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A bead against the evil eye opens over a whirlpool, stares at the costliest cards and lashes out: each takes its mark and burns blue. */
 const evil: Effect = {
   hit: 660,
   ms: 1160,
@@ -337,15 +368,15 @@ const evil: Effect = {
       on.stage.paint("behind", T, (ctx, t, s) => {
         const show = fade(t, 0.18, 0.35);
         const r = w * 1.45 * out(span(t, 0, 0.3));
-        glow(ctx, x, y, r * 1.05, "#5a12b8", show);
+        glow(ctx, x, y, r * 1.05, "#0a3bb8", show);
         for (let arm = 0; arm < 9; arm++) {
           const points = many(22, (i) => {
             const q = i / 21;
             const a = (arm / 9) * TAU + (1 - q) * 3.3 + s * 4.6;
             return { x: x + Math.cos(a) * r * q, y: y + Math.sin(a) * r * q };
           });
-          band(ctx, points, (q) => w * 0.075 * hump(q), arm % 3 ? "#5f1fc4" : "#a43cf0", show * 0.7);
-          band(ctx, points, (q) => w * 0.018 * hump(q), "#e6a8ff", show * 0.7);
+          band(ctx, points, (q) => w * 0.075 * hump(q), arm % 3 ? "#1238b0" : "#2f8dff", show * 0.7);
+          band(ctx, points, (q) => w * 0.018 * hump(q), "#d6f0ff", show * 0.7);
         }
       });
       const lashes = chosen.filter((c) => c !== actor).flatMap((target) =>
@@ -364,49 +395,30 @@ const evil: Effect = {
             return { x: p.x + sway, y: p.y + sway * 0.6 };
           });
           const thick = (q: number) => w * 0.05 * (1.1 - q);
-          band(ctx, points, (q) => thick(q) * 1.9, "#2c0766", 0.8);
-          band(ctx, points, thick, "#9a3dff");
-          band(ctx, points, (q) => thick(q) * 0.3, "#ffc4ff");
-          if (head < 1) glow(ctx, points[26].x, points[26].y, w * 0.24, "#e04bff");
+          band(ctx, points, (q) => thick(q) * 1.9, "#061a5c", 0.8);
+          band(ctx, points, thick, "#2467ff");
+          band(ctx, points, (q) => thick(q) * 0.3, "#ffffff");
+          if (head < 1) glow(ctx, points[26].x, points[26].y, w * 0.24, "#5cc0ff");
         }
         const open = over(span(t, 0.06, 0.28)) * (1 - inn(span(t, 0.72, 0.92)));
         if (open <= 0) return;
-        const wide = w * 0.22;
-        glow(ctx, eye.x, eye.y, w * 0.7 * open, "#c02bff", 0.9);
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * TAU + s * 0.8;
-          const long = w * (0.36 + 0.1 * Math.sin(s * 23 + i * 2.4)) * open;
-          line(ctx, [{ x: eye.x + Math.cos(a) * wide * 0.8, y: eye.y + Math.sin(a) * wide * 0.5 }, { x: eye.x + Math.cos(a) * (wide * 0.8 + long), y: eye.y + Math.sin(a) * (wide * 0.5 + long * 0.8) }], 1.4, "#ff7af5", 0.55 * open);
+        const r = w * 0.36 * open;
+        glow(ctx, eye.x, eye.y, w * 1.05 * open, "#2a6bff", 0.9);
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * TAU + s * 0.8;
+          const long = r * 1.15 + w * (0.2 + 0.07 * Math.sin(s * 23 + i * 2.4)) * open;
+          line(ctx, [{ x: eye.x + Math.cos(a) * r * 1.1, y: eye.y + Math.sin(a) * r * 1.1 }, { x: eye.x + Math.cos(a) * long, y: eye.y + Math.sin(a) * long }], w * 0.014, i % 2 ? "#ffffff" : "#6cc6ff", 0.7 * open);
         }
-        placed(ctx, eye.x, eye.y, -0.12, 1, () => {
-          ctx.beginPath();
-          ctx.moveTo(-wide, 0);
-          ctx.quadraticCurveTo(0, -wide * 0.95 * open, wide, 0);
-          ctx.quadraticCurveTo(0, wide * 0.95 * open, -wide, 0);
-          ctx.fillStyle = "#12001f";
-          ctx.fill();
-          ctx.save();
-          ctx.clip();
-          const iris = ctx.createRadialGradient(0, 0, 0, 0, 0, wide * 0.52);
-          for (const [stop, color] of [[0, "#fff0ff"], [0.3, "#ff5af0"], [0.75, "#a012e0"], [1, "#2a0050"]] as const) iris.addColorStop(stop, color);
-          ctx.fillStyle = iris;
-          ctx.beginPath();
-          ctx.arc(0, 0, wide * 0.52, 0, TAU);
-          ctx.fill();
-          ctx.fillStyle = "#0a0012";
-          ctx.beginPath();
-          ctx.ellipse(0, 0, wide * 0.09, wide * 0.44, 0, 0, TAU);
-          ctx.fill();
-          ctx.restore();
-          ctx.strokeStyle = "#ffb3ff";
-          ctx.lineWidth = Math.max(1.2, w * 0.014);
-          ctx.stroke();
-        });
+        // It looks at each card it has chosen, one after the other.
+        const goal = lashes.length ? lashes[Math.min(lashes.length - 1, Math.floor(span(t, 0.2, 0.62) * lashes.length))].goal : eye;
+        const far = Math.hypot(goal.x - eye.x, goal.y - eye.y) || 1;
+        const stare = span(t, 0.2, 0.3) * 0.13;
+        bead(ctx, eye.x, eye.y, r, open, { x: ((goal.x - eye.x) / far) * stare, y: ((goal.y - eye.y) / far) * stare });
       });
     }
     for (const target of chosen) {
       const start = T * 0.55;
-      void play(target.body, [{ transform: "none", filter: "none" }, { transform: "scale(1.1) rotate(-1.5deg)", filter: "brightness(1.7) saturate(1.6) hue-rotate(-12deg)", offset: 0.25 }, { transform: "scale(1.03) rotate(1deg)", filter: "brightness(1.2)", offset: 0.6 }, { transform: "none", filter: "none" }], { duration: 500, delay: start, easing: "ease-out" });
+      void play(target.body, [{ transform: "none", filter: "none" }, { transform: "scale(1.1) rotate(-1.5deg)", filter: "brightness(1.7) saturate(1.6)", offset: 0.25 }, { transform: "scale(1.03) rotate(1deg)", filter: "brightness(1.2)", offset: 0.6 }, { transform: "none", filter: "none" }], { duration: 500, delay: start, easing: "ease-out" });
       const { w, h } = on.at(target);
       const tongues = many(70, (i) => ({ side: i % 4, u: random(0, 1), at: random(0, 0.5), high: random(0.12, 0.42), r: random(0.06, 0.15), sway: random(0, 6) }));
       on.stage.paint("front", T - start, (ctx, t, s) => {
@@ -420,10 +432,14 @@ const evil: Effect = {
           const fy = y + py - h * f.high * out(p);
           const r = w * f.r * (1 - p) * 1.35;
           const lean = Math.sin(s * 19 + f.sway) * 0.45;
-          glow(ctx, fx, fy, r * 2.2, "#7a14ff", 0.7 * (1 - p));
-          flame(ctx, fx, fy, r, lean, "#8a1fff", 0.8 * (1 - p));
-          flame(ctx, fx, fy + r * 0.15, r * 0.55, lean, "#ff8cf5", 0.75 * (1 - p));
+          glow(ctx, fx, fy, r * 2.2, "#1450ff", 0.7 * (1 - p));
+          flame(ctx, fx, fy, r, lean, "#1f5cff", 0.8 * (1 - p));
+          flame(ctx, fx, fy + r * 0.15, r * 0.55, lean, "#9be4ff", 0.75 * (1 - p));
         }
+        // The mark of the bead, pressed onto the card.
+        const press = out(span(t, 0, 0.2));
+        ctx.globalAlpha = 1 - span(t, 0.5, 0.85);
+        bead(ctx, x, y - h * 0.24, w * mix(0.42, 0.2, press), Math.min(1, press * 3), { x: 0, y: 0 });
       }, start);
     }
   },

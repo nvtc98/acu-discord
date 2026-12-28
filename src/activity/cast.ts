@@ -30,6 +30,8 @@ export interface Table {
   deck(seat: Seat): Point;
   hand(seat: Seat): Point;
   mark(): Point;
+  /** A blow that the whole table feels. */
+  shake(strength: number): void;
   say(text: string, at: Point, kind: "gain" | "loss"): void;
 }
 

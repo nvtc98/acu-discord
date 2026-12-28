@@ -11,7 +11,9 @@ type Paint = (ctx: Brush, t: number, s: number) => void;
 
 interface Act {
   paint: Paint;
-  start: number;
+  /** Set at the first frame, so that a page that stalls just then does not skip the beginning. */
+  start?: number;
+  delay: number;
   ms: number;
 }
 
@@ -34,7 +36,7 @@ class Layer {
   }
 
   add(ms: number, paint: Paint, delay: number): void {
-    this.acts.push({ paint, ms, start: performance.now() + delay });
+    this.acts.push({ paint, ms, delay });
     this.frame ||= requestAnimationFrame(this.tick);
   }
 
@@ -42,8 +44,8 @@ class Layer {
     const now = performance.now();
     const { ctx, canvas } = this;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    this.acts = this.acts.filter((act) => now < act.start + act.ms);
-    for (const { paint, start, ms } of this.acts) {
+    this.acts = this.acts.filter((act) => now < (act.start ??= now + act.delay) + act.ms);
+    for (const { paint, start = now, ms } of this.acts) {
       if (now < start) continue;
       ctx.save();
       paint(ctx, (now - start) / ms, (now - start) / 1000);

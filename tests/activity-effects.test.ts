@@ -33,9 +33,10 @@ describe("effects of single cards", () => {
     expect(Object.keys(effects.EFFECTS).sort()).toEqual(wanted.sort());
   });
 
-  it("keeps eternal effects within 1.2 seconds and bargain ones lighter", () => {
+  it("keeps eternal effects within 1.2 seconds, bargain ones lighter, and the three flights within 1.5", () => {
+    const flights = ["moonlit-eyes", "starlit-eyes", "sunlit-eyes"];
     for (const [id, { hit, ms }] of Object.entries(effects.EFFECTS)) {
-      expect(ms, id).toBeLessThanOrEqual(CARD_INDEX.get(id)!.rarity === "eternal" ? 1200 : 650);
+      expect(ms, id).toBeLessThanOrEqual(flights.includes(id) ? 1500 : CARD_INDEX.get(id)!.rarity === "eternal" ? 1200 : 650);
       expect(hit, id).toBeLessThan(ms);
     }
   });

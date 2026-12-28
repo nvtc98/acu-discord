@@ -87,6 +87,17 @@ export class Score {
     }
   }
 
+  /** A card that leaps into the sky, lets go of its power there and slams back down, 1.5 seconds in all. */
+  private flight(at: number, out: AudioNode): void {
+    this.hiss(at + 0.08, "bandpass", 350, 3200, 0.34, 0.5, out, 0.1);
+    this.tone(at + 0.08, "triangle", 110, 520, 0.36, 0.14, out, 0.05);
+    this.drum(at + 0.76, 0.8, out, 160);
+    this.hiss(at + 0.78, "bandpass", 3800, 700, 0.32, 0.45, out, 0.02);
+    this.hiss(at + 1.12, "bandpass", 2200, 400, 0.18, 0.3, out, 0.14);
+    this.drum(at + 1.3, 1.1, out, 135);
+    this.hiss(at + 1.3, "lowpass", 3400, 240, 0.35, 0.5, out);
+  }
+
   private drum(at: number, level: number, out: AudioNode, pitch = 120): void {
     this.tone(at, "sine", pitch, 42, 0.42, level, out);
     this.hiss(at, "lowpass", 900, 120, 0.09, level * 0.5, out);
@@ -355,7 +366,10 @@ export class Score {
         this.hiss(at + 0.25, "lowpass", 1300, 200, 0.26, 0.3, out);
         break;
       case "moonlit-eyes":
-        [77, 84, 89].forEach((note, i) => this.bell(at + i * 0.12, note, 0.8, 0.05, out));
+        this.flight(at, out);
+        [69, 74, 77, 81, 86].forEach((note, i) => this.bell(at + 0.34 + i * 0.08, note, 1.1, 0.07, out));
+        this.tone(at + 0.3, "sine", 220, 440, 0.55, 0.12, out, 0.3);
+        [93, 89, 86, 84, 81].forEach((note, i) => this.bell(at + 0.98 + i * 0.035, note, 0.9, 0.075, out));
         break;
       case "nexus-eyes":
         this.hiss(at, "bandpass", 2600, 4600, 0.2, 0.2, out, 0.01, 2.5);
@@ -367,11 +381,17 @@ export class Score {
         this.tone(at, "sine", 440, 311, 0.42, 0.06, out, 0.14);
         break;
       case "starlit-eyes":
-        [96, 93, 89, 86, 81].forEach((note, i) => this.bell(at + 0.04 + i * 0.055, note, 0.45, 0.045, out, false));
+        this.flight(at, out);
+        for (let i = 0; i < 9; i++) this.bell(at + 0.34 + i * 0.045, [74, 78, 81, 85, 86, 90, 93, 97, 98][i], 0.5, 0.05, out, false);
+        [0.8, 0.86, 0.92, 0.98].forEach((late, i) => this.tone(at + late, "triangle", 2100 - i * 180, 320, 0.24, 0.1, out));
+        [98, 93, 90, 86].forEach((note, i) => this.bell(at + 1.0 + i * 0.04, note, 0.9, 0.07, out));
         break;
       case "sunlit-eyes":
-        this.hiss(at, "lowpass", 700, 3200, 0.32, 0.32, out, 0.14);
-        [62, 66, 69].forEach((note) => this.bell(at + 0.2, note, 0.7, 0.05, out, false));
+        this.flight(at, out);
+        this.tone(at + 0.25, "sawtooth", 73, 147, 0.55, 0.16, out, 0.25);
+        this.hiss(at + 0.3, "lowpass", 900, 4200, 0.45, 0.55, out, 0.12);
+        [62, 66, 69, 74].forEach((note) => this.bell(at + 0.76, note, 1.4, 0.075, out));
+        [78, 81, 86].forEach((note, i) => this.bell(at + 1.02 + i * 0.04, note, 1, 0.08, out));
         break;
       case "venom-eyes":
         [0, 0.07, 0.15].forEach((late, i) => this.tone(at + late, "sine", 190 + i * 45, 90 + i * 20, 0.1, 0.13, out));

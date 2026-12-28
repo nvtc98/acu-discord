@@ -1,9 +1,10 @@
-/** The twelve bargain cards: half a second each, and quieter than an eternal card. */
-import { board, gainers, leavers, pop, sources, type Cast, type Effect, type Place, type Table } from "./cast";
+/** The bargain cards: half a second each, and quieter than an eternal card. Three grander ones are in effects-sky.ts. */
+import { board, leavers, pop, sources, type Cast, type Effect, type Place, type Table } from "./cast";
+import { SKY } from "./effects-sky";
 import { play, wait } from "./motion";
 import type { BargainSound } from "./score";
 import {
-  band, bolt, both, comet, crystal, fade, glow, hump, inn, line, many, mix, out, over, petal, placed, random, ring, shape, span, star, twinkle, way,
+  band, bolt, both, comet, crystal, fade, glow, hump, inn, line, many, mix, out, over, placed, random, ring, shape, span, twinkle, way,
   type Brush, type Point,
 } from "./stage";
 
@@ -320,56 +321,6 @@ const goliath: Effect = {
   },
 };
 
-/** A crescent rises on the card; the hand gives up its light, which settles on the board as petals. */
-const moonlit: Effect = {
-  hit: 240,
-  ms: 560,
-  show(on, cast) {
-    const T = 560;
-    const hand = cast.seat === "bottom" ? placesOf(on, cast.before.me.hand.map((c) => c.uid)) : [{ ...on.hand("top"), w: 0, h: 0 }];
-    const goals = placesOf(on, gainers(cast));
-    swell(on, cast, 1.04, "brightness(1.35)", 520);
-    for (const { at: { x, y, w, h } } of sources(on, cast)) {
-      const moon = { x, y: y - h * 0.24 };
-      on.stage.paint("behind", T, (ctx, t) => glow(ctx, x, y, w * 1.25, "#7fb4ea", 0.8 * fade(t, 0.25, 0.4)));
-      on.stage.paint("front", T, (ctx, t) => {
-        const show = fade(t, 0.2, 0.35);
-        const rise = h * 0.16 * (1 - out(span(t, 0, 0.35)));
-        const r = w * 0.25;
-        for (const lean of [-0.34, 0, 0.34]) {
-          const beam = ctx.createLinearGradient(0, moon.y, 0, moon.y + h * 0.85);
-          beam.addColorStop(0, "#e6f4ffa0");
-          beam.addColorStop(1, "#9fc8f000");
-          shape(ctx, [{ x: x - r * 0.3, y: moon.y }, { x: x + r * 0.3, y: moon.y }, { x: x + lean * w * 1.5 + r * 0.7, y: moon.y + h * 0.85 }, { x: x + lean * w * 1.5 - r * 0.7, y: moon.y + h * 0.85 }], beam, show * 0.5);
-        }
-        glow(ctx, moon.x, moon.y + rise, r * 2.6, "#bfe0ff", show);
-        placed(ctx, moon.x, moon.y + rise, -0.45, 1, () => {
-          ctx.globalAlpha = show;
-          ctx.fillStyle = "#f7fbff";
-          ctx.beginPath();
-          ctx.arc(0, 0, r, 0.5 * Math.PI, 1.5 * Math.PI, false);
-          ctx.ellipse(0, 0, r * 0.45, r, 0, 1.5 * Math.PI, 0.5 * Math.PI, true);
-          ctx.fill();
-        });
-      });
-    }
-    if (!goals.length || !hand.length) return;
-    // Every card in hand gives a light, and every card that gained gets one.
-    const trips = many(Math.max(hand.length, goals.length), (i) => ({ from: hand[i % hand.length], to: goals[i % goals.length], bow: i % 2 ? 0.22 : -0.18 }));
-    const w = goals[0].w;
-    send(on, T, trips, {
-      color: "#a9d2ff", size: w * 0.17, leave: 0.06, arrive: 0.5,
-      land: (ctx, at, p, i) => {
-        glow(ctx, at.x, at.y, w * 0.6, "#cfe6ff", 0.8 * (1 - p));
-        for (let k = 0; k < 7; k++) {
-          const a = (k / 7) * TAU + i;
-          petal(ctx, at.x + Math.cos(a) * w * 0.5 * out(p), at.y + Math.sin(a) * w * 0.5 * out(p) + p * p * w * 0.2, a + Math.PI / 2 + p, w * 0.075, "#ffffff", 1 - p);
-        }
-      },
-    });
-  },
-};
-
 /** Blue and golden current runs in from the cards on either side, and a ring of crystals locks. */
 const nexus: Effect = {
   hit: 250,
@@ -464,105 +415,6 @@ const phantom: Effect = {
   },
 };
 
-/** The deck goes up in shooting stars, and each comes down on a card that gained. */
-const starlit: Effect = {
-  hit: 290,
-  ms: 580,
-  show(on, cast) {
-    const T = 580;
-    const deck = on.deck(cast.seat);
-    const goals = placesOf(on, gainers(cast));
-    swell(on, cast, 1.05, "brightness(1.35)");
-    for (const { at: { x, y, w, h } } of sources(on, cast)) {
-      const lights = many(12, (i) => ({ a: (i / 12) * TAU, r: random(0.5, 0.78), late: random(0, 0.3), size: random(0.06, 0.13) }));
-      on.stage.paint("front", T, (ctx, t, s) => {
-        glow(ctx, x, y - h * 0.12, w * 0.8, "#7a7dff", 0.6 * fade(t, 0.2, 0.5));
-        for (const l of lights) {
-          const p = span(t, l.late, l.late + 0.6);
-          twinkle(ctx, x + Math.cos(l.a + s * 0.9) * l.r * w, y - h * 0.08 + Math.sin(l.a + s * 0.9) * l.r * w * 1.1, w * l.size * hump(p), "#b8b0ff", p < 1 ? 1 : 0);
-        }
-      });
-    }
-    const w = goals[0]?.w ?? 60;
-    const paths = goals.map((to, i) => way(deck, to, (to.x > deck.x ? -1 : 1) * (0.2 + (i % 3) * 0.06)));
-    on.stage.paint("front", T, (ctx, t, s) => {
-      const burst = span(t, 0, 0.45);
-      glow(ctx, deck.x, deck.y, 70 * out(burst), "#a9a2ff", 1 - burst);
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * TAU;
-        twinkle(ctx, deck.x + Math.cos(a) * 44 * out(burst), deck.y + Math.sin(a) * 26 * out(burst), 7 * (1 - burst), "#cfc8ff", 1 - burst, s * 4);
-      }
-      paths.forEach((path, i) => {
-        const late = Math.min(0.1, i * 0.014);
-        const p = inn(span(t, 0.05 + late, 0.52 + late)) * 0.35 + span(t, 0.05 + late, 0.52 + late) * 0.65;
-        comet(ctx, path, p, w * 0.17, "#8f8cff");
-        if (p > 0 && p < 1) twinkle(ctx, path(p).x, path(p).y, w * 0.17, "#dcd6ff", 1, s * 9);
-        const land = span(t, 0.52 + late, 1);
-        if (land <= 0 || land >= 1) return;
-        const { x, y } = goals[i];
-        twinkle(ctx, x, y, w * 0.42 * hump(land), "#a9a2ff", 1, land * 0.8);
-        for (let k = 0; k < 6; k++) {
-          const a = (k / 6) * TAU + i;
-          twinkle(ctx, x + Math.cos(a) * w * 0.55 * out(land), y + Math.sin(a) * w * 0.55 * out(land), w * 0.09 * (1 - land), "#e6c8ff", 1 - land);
-        }
-      });
-    });
-  },
-};
-
-/** The sun flares up behind the card, its beams burn the others down, and the gold rains into the hand. */
-const sunlit: Effect = {
-  hit: 230,
-  ms: 620,
-  show(on, cast) {
-    const T = 620;
-    const lost = new Set(leavers(cast));
-    const victims = placesOf(on, board(cast.before).filter((b) => b.card.owner === cast.seat && lost.has(b.card.uid)).map((b) => b.card.uid));
-    const hand = cast.seat === "bottom" ? placesOf(on, gainers(cast).filter((uid) => cast.after.me.hand.some((c) => c.uid === uid))) : cast.after.opponent.hand ? [{ ...on.hand("top"), w: 0, h: 0 }] : [];
-    swell(on, cast, 1.07, "brightness(1.5) saturate(1.2)", 560);
-    for (const { at: { x, y, w, h } } of sources(on, cast)) {
-      const eye = { x, y: y - h * 0.12 };
-      on.stage.paint("behind", T, (ctx, t, s) => {
-        const show = fade(t, 0.12, 0.45);
-        glow(ctx, x, y, w * 1.7, "#ffb02e", show);
-        for (let i = 0; i < 18; i++) {
-          const a = (i / 18) * TAU + s * 0.7;
-          const long = w * (i % 2 ? 1.05 : 1.35) * out(span(t, 0, 0.3));
-          const side = 0.075;
-          shape(ctx, [{ x: x + Math.cos(a - side) * w * 0.4, y: y + Math.sin(a - side) * w * 0.4 }, { x: x + Math.cos(a) * long, y: y + Math.sin(a) * long * 1.15 }, { x: x + Math.cos(a + side) * w * 0.4, y: y + Math.sin(a + side) * w * 0.4 }], i % 2 ? "#ffd86b" : "#ff9a1f", show * 0.9);
-        }
-      });
-      on.stage.paint("front", T, (ctx, t, s) => {
-        const beam = out(span(t, 0.08, 0.3));
-        const dim = 1 - span(t, 0.42, 0.62);
-        for (const v of victims) {
-          const tip = { x: mix(eye.x, v.x, beam), y: mix(eye.y, v.y, beam) };
-          const throb = 1 + 0.25 * Math.sin(s * 60);
-          line(ctx, [eye, tip], w * 0.15 * throb, "#ff9a1f", dim * 0.45 * Math.sign(beam));
-          line(ctx, [eye, tip], w * 0.07 * throb, "#ffe07a", dim * 0.9 * Math.sign(beam));
-          line(ctx, [eye, tip], w * 0.026, "#ffffff", dim * Math.sign(beam));
-          glow(ctx, tip.x, tip.y, w * 0.65 * beam, "#ffc23c", dim);
-        }
-        glow(ctx, eye.x, eye.y, w * 0.6, "#fff0a8", fade(t, 0.1, 0.5));
-      });
-    }
-    for (const uid of lost) {
-      const actor = on.actor(uid);
-      if (actor && victims.length) void play(actor.body, [{ filter: "none" }, { filter: "brightness(1.9) sepia(.6) saturate(1.8)" }], { duration: 230, easing: "ease-in" });
-    }
-    if (!victims.length || !hand.length) return;
-    const size = victims[0].w;
-    const trips = many(Math.max(victims.length, hand.length), (i) => ({ from: victims[i % victims.length], to: hand[i % hand.length], bow: i % 2 ? 0.18 : -0.18 }));
-    send(on, T, trips, {
-      color: "#ffb52e", size: size * 0.19, leave: 0.4, arrive: 0.76,
-      land: (ctx, at, p) => {
-        glow(ctx, at.x, at.y, size * 0.8, "#ffd05a", 1 - p);
-        placed(ctx, at.x, at.y, p, 1, () => shape(ctx, star(8, size * 0.55 * out(p), 0.42), "#ffe9a8", 0.8 * (1 - p)));
-      },
-    });
-  },
-};
-
 /** Slime wells up on every other card and runs down it. It comes back every turn, so it stays small. */
 const venom: Effect = {
   hit: 180,
@@ -622,10 +474,8 @@ export const BARGAIN: Record<BargainSound, Effect> = {
   "cosmic-eyes": cosmic,
   "glacial-eyes": glacial,
   "goliath-eyes": goliath,
-  "moonlit-eyes": moonlit,
   "nexus-eyes": nexus,
   "phantom-eyes": phantom,
-  "starlit-eyes": starlit,
-  "sunlit-eyes": sunlit,
   "venom-eyes": venom,
+  ...SKY,
 };
