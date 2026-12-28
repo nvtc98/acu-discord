@@ -1,6 +1,7 @@
 import { REST, Routes } from 'discord.js';
 import { requireEnv } from './config';
 import { commands } from './discord/commands';
+import { entryPointCommands } from './discord/entry-point';
 
 const rest = new REST().setToken(requireEnv('DISCORD_TOKEN'));
 const clientId = requireEnv('DISCORD_CLIENT_ID');
@@ -17,7 +18,8 @@ if (guildId) {
   await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body });
   console.log(`Registered ${body.length} commands for server ${guildId} (server only, not usable in DMs): ${names}`);
 } else {
-  const body = commands.map((c) => c.data.toJSON());
-  await rest.put(Routes.applicationCommands(clientId), { body });
-  console.log(`Registered ${body.length} global commands (usable in DMs too): ${names}`);
+  const route = Routes.applicationCommands(clientId);
+  const launch = entryPointCommands((await rest.get(route)) as unknown[]);
+  await rest.put(route, { body: [...commands.map((c) => c.data.toJSON()), ...launch] });
+  console.log(`Registered ${commands.length} global commands (usable in DMs too): ${names}`);
 }

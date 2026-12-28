@@ -1,0 +1,132 @@
+/* Colours follow PALETTE in src/render/theme.ts, so the page matches the drawn cards. */
+@font-face {
+  font-family: "Philosopher";
+  src: url("/activity/Philosopher-Bold.ttf");
+  font-weight: 700;
+  font-display: swap;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #0d0b12;
+  color: #e6dfd0;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+/* Discord's own controls cover the top of the screen on phones. */
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: max(32px, var(--discord-safe-area-inset-top, env(safe-area-inset-top)))
+    20px
+    max(32px, var(--discord-safe-area-inset-bottom, env(safe-area-inset-bottom)));
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-family: "Philosopher", serif;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 32px;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 22px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border: 2px solid #c9973a;
+  border-radius: 50%;
+  background: #171320;
+  font: 700 30px "Philosopher", serif;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 24px 0 32px;
+}
+
+dt,
+.note,
+.card-numbers {
+  color: #c4bcab;
+  font-size: 14px;
+}
+
+dd {
+  margin: 0;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.deck {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 0 32px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deck li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #2a2438;
+}
+
+.card-numbers {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.message {
+  margin: 30vh 0 16px;
+  text-align: center;
+}
+
+button {
+  display: block;
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0 20px;
+  border: 1px solid #c9973a;
+  border-radius: 6px;
+  background: #171320;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #2a2438;
+}
+
+button:focus-visible {
+  outline: 2px solid #e6dfd0;
+  outline-offset: 2px;
+}

@@ -84,6 +84,18 @@ Differences from a long-running bot:
 5. **Connect Discord:** General Information → **Interactions Endpoint URL** = `https://<production domain>/api/interactions` → Save. Discord tests the address and refuses to save it if something is wrong.
 6. **Register the commands** from your computer (see below): `npm run deploy`.
 
+### Activity (web page inside Discord)
+
+A trial version: it opens a page inside Discord that shows who is playing, their progress and their deck. There is no battle in it yet. It only reads player data. The page is `src/activity/` and `public/`, its API is `src/serverless/activity.ts`.
+
+1. **Vercel:** add `DISCORD_CLIENT_ID` (the main bot's Application ID) and `DISCORD_CLIENT_SECRET` (OAuth2 → Client Secret, keep it as secret as the token), then redeploy.
+2. **OAuth2 → Redirects:** add `https://127.0.0.1` and save. Discord requires one; it is not used.
+3. **Activities → URL Mappings:** prefix `/`, target `acu-discord-seven.vercel.app` (no `https://`).
+4. **Activities → Settings:** turn on **Enable Activities** and tick the supported platforms. Discord adds a **Launch** command; `npm run deploy` keeps it.
+5. In Discord, turn on User Settings → Advanced → **Developer Mode**, then open the app from the App Launcher.
+
+Until the Activity is distributed, only the application's owner or members of its developer team can open it.
+
 ### Side bot with only `/say`
 
 A second Discord application shares the deployment. It uses no database and no token on Vercel, and keeps no log.

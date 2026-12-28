@@ -7,5 +7,7 @@ logs/
 # Built for Vercel
 dist/
 build-assets/
+public/activity/main.js
+public/activity/Philosopher-Bold.ttf
 .vercel/
 .agents/

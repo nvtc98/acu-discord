@@ -1,8 +1,8 @@
 /**
- * Vercel build step: bundles the functions into dist/ and makes smaller copies of the card art. The
+ * Vercel build step: bundles the functions into dist/ and the Activity page into public/, and makes smaller copies of the card art. The
  * originals are far over the function size limit, and the renderer never draws art wider than 640 px.
  */
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join, parse } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { build } from "esbuild";
@@ -26,7 +26,7 @@ for (const file of await readdir(join(ASSETS_DIR, "cards"))) {
 }
 
 await build({
-  entryPoints: ["src/serverless/vercel.ts", "src/serverless/vercel-say.ts"],
+  entryPoints: ["src/serverless/vercel.ts", "src/serverless/vercel-say.ts", "src/serverless/vercel-activity.ts"],
   outdir: "dist",
   bundle: true,
   packages: "external",
@@ -34,4 +34,16 @@ await build({
   format: "esm",
   target: "node20",
 });
-console.log(`Built dist/ and ${count} card images.`);
+
+const page = "public/activity";
+await build({
+  entryPoints: ["src/activity/main.ts"],
+  outfile: join(page, "main.js"),
+  bundle: true,
+  minify: true,
+  platform: "browser",
+  format: "esm",
+  target: "es2022",
+});
+await copyFile(join(ASSETS_DIR, "fonts", "Philosopher-Bold.ttf"), join(page, "Philosopher-Bold.ttf"));
+console.log(`Built dist/, the Activity page and ${count} card images.`);
