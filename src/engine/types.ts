@@ -73,7 +73,7 @@ export type ContinuousEffect =
   | { kind: "balanceCoefficient"; k: number } // Bò SPD: contributes `k` to the single global tide coefficient (§6)
   | { kind: "phasing" } // Phasing: an enemy push that would destroy it slips it to a random empty lane instead
   | { kind: "wicked" } // Wicked: at the owner's end of turn, if THIS card itself moved during the turn, gain +2 power — at most once per turn, regardless of how many times it moved
-  | { kind: "reflecting" } // Reflecting: an enemy push that displaces it shoves a random other lane one step
+  | { kind: "reflecting" } // Reflecting: an enemy push that displaces it shoves a random other lane one step back toward the enemy
   | { kind: "costReduction"; amount: number } // Gentle: owner's cards cost `amount` less while this is on the board
   | { kind: "ancientDiscount" } // Ancient: while in the owner's hand, costs 1 less at the end of each of the owner's turns (accumulates on costReduction)
   | { kind: "vaingloryGate" } // Vainglory: playable only while The Eyes Privilege favors the enemy (owner HP < enemy HP)

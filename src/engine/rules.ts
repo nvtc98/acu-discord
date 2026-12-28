@@ -937,7 +937,6 @@ function phantomPush(
   events: GameEvent[],
   rng: Rng,
   fires: { n: number },
-  reflectingOwner: Seat,
   reflectingDef: CardDef,
 ): void {
   if (fires.n >= REACTION_FIRE_CAP) return; // cap: stop firing, board stands, no event
@@ -990,7 +989,7 @@ function phantomPush(
     );
   events.push({
     type: "ability",
-    seat: reflectingOwner,
+    seat: actor,
     card: reflectingDef,
     text: empty ? "rippled an empty lane" : "pushed another lane in answer",
   });
@@ -1027,7 +1026,8 @@ function snapshotReflecting(
 /**
  * For each snapshotted Reflecting card displaced by the just-resolved push (its uid moved to a
  * different cell in `lane`, or it is the `destroyedUid` that was shoved off), fire one phantom push on
- * a random OTHER lane. `actor` is the Reflecting card's enemy (the push's actor). The other-lanes array
+ * a random OTHER lane, back toward the attacker. `actor` is the Reflecting card's enemy (the seat behind
+ * the push being answered); the answer itself is the Reflecting owner's push. The other-lanes array
  * is always length 2, so pick never gets an empty array (design D.1/D.3).
  */
 function fireReflecting(
@@ -1047,7 +1047,8 @@ function fireReflecting(
     if (!displaced) continue;
     const others = ([0, 1, 2] as LaneIndex[]).filter((l) => l !== lane);
     const target = pick(others, rng);
-    phantomPush(state, target, actor, events, rng, fires, s.owner, s.def);
+    // The answer is Reflecting's owner's push, so it goes back toward the attacker's side.
+    phantomPush(state, target, s.owner, events, rng, fires, s.def);
   }
 }
 
