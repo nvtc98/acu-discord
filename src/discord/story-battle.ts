@@ -176,7 +176,7 @@ export function hydrateStorySession(
  * Launches (or resumes) the cave battle inside the DM. Called from deliverScene when the player enters
  * `cave_battle`. Branches RESUME (an unfinished saved game: rebuild the session verbatim) vs FRESH
  * (first entry, or a retry after a lost/cleared snapshot: resolve decks, start a new game). Where the
- * Activity is available a fresh battle is offered there first, unless `inChat` says the player chose the chat.
+ * Activity is available the battle, new or not, is offered there first, unless `inChat` says the player chose the chat.
  */
 export async function launchStoryBattle(
   ctx: AppContext,
@@ -196,8 +196,20 @@ export async function launchStoryBattle(
   // lesson repeating across beats/resumes within that first duel.
   const tutorial = !player.story?.caveWon;
 
-  // Already battling in memory — just re-send the current board.
   const live = sessions.get(user.id);
+  const snap = player.story?.battle ?? null;
+  const canResume = snap != null && snap.state.winner === null;
+
+  // Before the branches below, so that a duel in progress can be taken to the Activity as well.
+  if (ctx.activity && !inChat) {
+    const underway = live?.origin === "story" || canResume;
+    const sent = await dm.send(activityInvite(`story:${player.story!.node}:chat`, underway));
+    recordLive(user.id, sent.id, player);
+    await ctx.repo.save(player);
+    return;
+  }
+
+  // Already battling in memory — just re-send the current board.
   if (live && live.origin === "story") {
     live.onStoryEnd = onStoryEnd;
     live.playerAvatarUrl = avatarUrl;
@@ -215,9 +227,6 @@ export async function launchStoryBattle(
     return;
   }
 
-  const snap = player.story?.battle ?? null;
-  const canResume = snap != null && snap.state.winner === null;
-
   if (canResume) {
     const session = resumeStoryBattle(snap, player, avatarUrl);
     session.onStoryEnd = onStoryEnd;
@@ -233,13 +242,6 @@ export async function launchStoryBattle(
       session.boardMessageId = sent.id;
       session.onBeat = makeTutorialOnBeat(ctx, dm, player);
     }
-    await ctx.repo.save(player);
-    return;
-  }
-
-  if (ctx.activity && !inChat) {
-    const sent = await dm.send(activityInvite(`story:${player.story!.node}:chat`));
-    recordLive(user.id, sent.id, player);
     await ctx.repo.save(player);
     return;
   }

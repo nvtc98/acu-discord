@@ -408,5 +408,20 @@ describe("inviting the player to the Activity", () => {
     const before = (await loadSession(sql, USER))!.id;
     await sendTo(press(classic.custom_id, inviteId));
     expect((await loadSession(sql, USER))!.id).toBe(before);
+
+    // Coming back to a duel in progress offers the game window again, and the chat goes on with the same duel.
+    discord.calls.length = 0;
+    await sendTo(command("story"));
+    const again = shown().find((m) => buttons(m).some((b) => b.custom_id === "story:gate:resume"));
+    const [live] = await sql<{ message_id: string }>("SELECT message_id FROM live_gates WHERE user_id = $1", [USER]);
+    await sendTo(press(buttons(again)[0].custom_id, live.message_id));
+    expect(invite()?.content).toContain("still going");
+    const chat = buttons(invite()).find((b) => b.custom_id !== "activity:open");
+    discord.calls.length = 0;
+    await sendTo(press(chat.custom_id, (await player()).story!.liveMessageId!));
+    expect(await errors()).toEqual([]);
+    expect(invite()).toBeUndefined();
+    expect(shown().some((m) => buttons(m).some((b) => b.custom_id.startsWith("battle:")))).toBe(true);
+    expect((await loadSession(sql, USER))!.id).toBe(before);
   }, 30_000);
 });
