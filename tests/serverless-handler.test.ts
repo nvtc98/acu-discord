@@ -62,7 +62,10 @@ function fakeDiscord() {
 
 let sql: Sql;
 let discord: ReturnType<typeof fakeDiscord>;
-let interactionId = 700000000000000000n;
+let interactionCount = 0n;
+/** Discord ids carry the time they were made; the handler reads it to know how long it has left. */
+const idMadeAt = (ms: number) =>
+  String(((BigInt(ms) - 1420070400000n) << 22n) + ++interactionCount);
 
 beforeEach(async () => {
   sql = await testSql();
@@ -86,7 +89,7 @@ function handler(extra: Partial<Parameters<typeof createInteractionHandler>[0]> 
     publicKey: publicHex,
     timezone: "Asia/Ho_Chi_Minh",
     logContent: true,
-    images: null,
+    images: async () => null,
     rest: { makeRequest: discord.makeRequest },
     waitUntil: (p) => void background.push(p),
     lockWaitMs: 50,
@@ -109,7 +112,7 @@ function signed(body: unknown, key = privateKey): Request {
 }
 
 const base = () => ({
-  id: String(++interactionId),
+  id: idMadeAt(Date.now()),
   application_id: APP,
   token: "tok",
   version: 1,
@@ -317,5 +320,29 @@ describe("online status", () => {
     await settle();
 
     expect(events).toEqual(["online", "offline"]);
+  });
+});
+
+describe("a cold start", () => {
+  it("acknowledges at once when most of Discord's 3 seconds are already gone", async () => {
+    let finishLoading!: () => void;
+    const loading = new Promise<void>((resolve) => (finishLoading = resolve));
+    const { handle, settle } = handler({ images: () => loading.then(() => null) });
+    const started = Date.now();
+    const response = handle(signed({ ...command("profile"), id: idMadeAt(started - 2000) }));
+    await response;
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(discord.calls.find((c) => c.path.endsWith("/callback"))?.body.type).toBe(5);
+
+    finishLoading();
+    await settle();
+    expect(discord.calls.some((c) => c.method === "PATCH" && c.body?.embeds?.length)).toBe(true);
+  });
+
+  it("still answers directly when there is time", async () => {
+    const { handle, settle } = handler();
+    await handle(signed(command("profile")));
+    await settle();
+    expect(discord.calls.find((c) => c.path.endsWith("/callback"))?.body.type).toBe(4);
   });
 });

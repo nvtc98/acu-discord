@@ -44,7 +44,8 @@ export interface HandlerOptions {
   publicKey: string;
   timezone: string;
   logContent: boolean;
-  images: AppContext["images"];
+  /** Loads the image renderer. Called once the acknowledgement timer runs, since loading takes a while. */
+  images(): Promise<AppContext["images"]>;
   /** Keeps the function alive for work that outlasts the HTTP response. */
   waitUntil(work: Promise<unknown>): void;
   /** The function's time limit. */
@@ -57,7 +58,10 @@ export interface HandlerOptions {
   sleep?: (ms: number) => Promise<unknown>;
 }
 
-/** Answer on the command's behalf if it has not by then (Discord's limit is 3 s from when it sent). */
+/**
+ * Answer on the command's behalf if it has not by then. Counted from when Discord sent the interaction,
+ * as its 3 s limit is: a cold start can use up most of that before this code even runs.
+ */
 const ACK_AFTER_MS = 1500;
 /** Time kept back from the tutorial wait to finish the turn and save. */
 const WRAP_UP_MS = 45_000;
@@ -185,7 +189,7 @@ export function createInteractionHandler(options: HandlerOptions) {
       collectibleCardIndex: COLLECTIBLE_CARD_INDEX,
       rng: Math.random,
       timezone: options.timezone,
-      images: options.images,
+      images: null,
       log,
       continueGate: dbContinueGate(sql, {
         deadline: () => started + maxDurationMs - WRAP_UP_MS,
@@ -194,6 +198,7 @@ export function createInteractionHandler(options: HandlerOptions) {
     try {
       if (interaction.isAutocomplete()) return await handleInteraction(interaction, ctx);
       await ready();
+      ctx.images = await options.images();
       // The press that ends a tutorial wait must get through while the waiting request holds the lock.
       if (data.data.custom_id === CONTINUE_PRESS) return await handleInteraction(interaction, ctx);
 
@@ -242,8 +247,12 @@ export function createInteractionHandler(options: HandlerOptions) {
 
     // A form cannot be opened after a deferral, and an autocomplete cannot be deferred at all.
     const opensForm = /^story:[^:]+:input$/.test(data.data.custom_id ?? "");
+    const age = started - interaction.createdTimestamp;
+    if (age > ACK_AFTER_MS) console.warn(`Slow start: reached the bot ${age} ms after Discord sent it`);
+    // Clamped, because the two clocks may disagree.
+    const ackAfterMs = Math.min(ACK_AFTER_MS, Math.max(0, ACK_AFTER_MS - age));
     const ack = autoAck(interaction, {
-      afterMs: opensForm || interaction.isAutocomplete() ? undefined : ACK_AFTER_MS,
+      afterMs: opensForm || interaction.isAutocomplete() ? undefined : ackAfterMs,
       ephemeral: !isPublicReply(data),
     });
     const work = run(interaction, data, started)

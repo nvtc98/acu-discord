@@ -27,22 +27,21 @@ async function createImages(): Promise<AppContext["images"]> {
   }
 }
 
-let handler: Promise<(request: Request) => Promise<Response>> | null = null;
+let handler: ((request: Request) => Promise<Response>) | null = null;
+let images: ReturnType<typeof createImages> | null = null;
 
-export async function POST(request: Request): Promise<Response> {
-  handler ??= createImages().then((images) =>
-    createInteractionHandler({
-      connectPresence: gatewayPresence(requireEnv("DISCORD_TOKEN")),
-      sql: neonSql(requireEnv("DATABASE_URL")),
-      token: requireEnv("DISCORD_TOKEN"),
-      publicKey: requireEnv("DISCORD_PUBLIC_KEY"),
-      timezone: timezone(),
-      logContent: logContent(),
-      images,
-      waitUntil,
-    }),
-  );
-  return (await handler)(request);
+export function POST(request: Request): Promise<Response> {
+  handler ??= createInteractionHandler({
+    connectPresence: gatewayPresence(requireEnv("DISCORD_TOKEN")),
+    sql: neonSql(requireEnv("DATABASE_URL")),
+    token: requireEnv("DISCORD_TOKEN"),
+    publicKey: requireEnv("DISCORD_PUBLIC_KEY"),
+    timezone: timezone(),
+    logContent: logContent(),
+    images: () => (images ??= createImages()),
+    waitUntil,
+  });
+  return handler(request);
 }
 
 /** The daily job. Vercel sends CRON_SECRET with it, so strangers cannot trigger it. */
