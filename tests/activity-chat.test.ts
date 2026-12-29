@@ -63,16 +63,9 @@ describe("the story's chat, reached from the Activity", () => {
     expect(await sql("SELECT id FROM players")).toEqual([]);
   });
 
-  it("sends the lessons in order", async () => {
-    const { chat, sent } = await setup();
-    await chat.lesson(USER, ["one", "two"]);
-    expect(sent().map((m) => m.content)).toEqual(["one", "two"]);
-  });
-
   it("stays quiet when the player's DMs are closed", async () => {
     const { chat, player, sent } = await setup(true);
     await chat.scene({ id: USER, username: "u" }, player);
-    await chat.lesson(USER, ["one"]);
     expect(sent()).toEqual([]);
   });
 });

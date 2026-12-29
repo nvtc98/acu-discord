@@ -63,8 +63,6 @@ import { acquireUserLock, deleteSession, loadSession, saveSession } from "./stor
 
 /** The player's DM with the bot, where the story is told. */
 export interface StoryChat {
-  /** What the stranger teaches during the first duel. */
-  lesson(userId: string, lines: readonly string[]): Promise<void>;
   /** The scene the player's story is in now. */
   scene(user: { id: string; username: string }, player: Player): Promise<void>;
 }
@@ -211,14 +209,13 @@ export function createBattles(options: {
     if (player.story) player.story.liveMessageId = null;
   }
 
-  /** What the stranger teaches at this moment of the first duel, if anything. Also said in the chat. */
+  /** What the stranger teaches at this moment of the first duel, if anything. Only the game shows it. */
   function teach(session: Session, player: Player, phase: BattlePhase): string[] | undefined {
     if (session.origin !== "story" || !player.story || player.story.caveWon) return undefined;
     player.story.tutorial ??= {};
     const lines = tutorialLineFor({ phase, session }, player);
     if (!lines) return undefined;
     if (phase === "battle-start") lines.unshift(TUTORIAL_INTRO_LINE);
-    tell((chat) => chat.lesson(player.id, lines));
     return lines;
   }
 

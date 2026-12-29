@@ -37,9 +37,8 @@ const post = (body: string) =>
   new Request("https://bot.example/api/activity", { method: "POST", body });
 
 /** What the bot was asked to say in the player's DM. */
-const said: { lines?: readonly string[]; scene?: string; old?: string | null }[] = [];
+const said: { scene: string; old: string | null | undefined }[] = [];
 const chat: StoryChat = {
-  lesson: async (_id, lines) => void said.push({ lines }),
   scene: async (_user, p) => void said.push({ scene: p.story!.node, old: p.story!.liveMessageId }),
 };
 
@@ -325,14 +324,14 @@ describe("battles in the Activity", () => {
     expect((await read()).story).toMatchObject({ node: "cave_loss", liveMessageId: null });
   });
 
-  it("teaches the first duel once, in the game and in the chat", async () => {
+  it("teaches the first duel once, in the game and not in the chat", async () => {
     const { ask, player: read } = await player(atDuel);
     const lessons = (reply: BattleReply) => reply.steps.flatMap((s) => s.say ?? []);
     const started = await ask({ action: "start", mode: "story" });
     expect(lessons(started)[0]).toContain("I shall teach thee");
     expect(started.steps[1].say).toBeDefined(); // the board is explained before SPD moves
     expect(started.steps.at(-1)!.say!.join()).toContain("Now it is thy move");
-    expect(said.flatMap((m) => m.lines ?? [])).toEqual(lessons(started));
+    expect(said).toEqual([]);
 
     const ended = await ask({ action: "end", battle: started.battle.id });
     expect(ended.steps[0].say).toHaveLength(1);

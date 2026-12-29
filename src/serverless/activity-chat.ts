@@ -27,12 +27,6 @@ export function createStoryChat(options: {
     resolveDm({ createDM: () => client.users.createDM(userId) } as unknown as User, log);
 
   return {
-    async lesson(userId, lines) {
-      const dm = await dmWith(userId, new DbLogger(sql, timezone));
-      // Without the chat's typing pauses: the player reads these in the game, and this is the record.
-      for (const content of lines) await dm?.send({ content, allowedMentions: { parse: [] } });
-    },
-
     async scene(user, player) {
       const log = new DbLogger(sql, timezone);
       try {

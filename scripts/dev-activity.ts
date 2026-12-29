@@ -55,7 +55,6 @@ const discord = (async (input: string | URL | Request, init?: RequestInit) => {
 
 /** There is no chat here, so what would be said there is printed. */
 const chat = {
-  lesson: async (_id: string, lines: readonly string[]) => lines.forEach((line) => console.log(`[chat] ${line}`)),
   scene: async (_user: object, player: Player) => console.log(`[chat] the story goes on at "${player.story?.node}"`),
 };
 

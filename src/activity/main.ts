@@ -18,8 +18,8 @@ const app = document.getElementById("app")!;
 /** Which running Activity this is. People who share it can duel. */
 let instance = new URLSearchParams(location.search).get("instance") ?? "dev";
 
-/** Closes the Activity. Without Discord there is nothing to close, so the page only says so. */
-let quit = () => app.replaceChildren(...messageView("In Discord, the game would close here."));
+/** Closes the Activity. Without Discord there is nothing to close. */
+let quit = () => console.log("In Discord, the game would close here.");
 
 async function signIn(): Promise<Home> {
   if (__DEV__) return api.signIn(new URLSearchParams(location.search).get("as") ?? "owner");
@@ -27,7 +27,8 @@ async function signIn(): Promise<Home> {
   const discord = new DiscordSDK(clientId);
   await discord.ready();
   instance = discord.instanceId;
-  quit = () => discord.close(RPCCloseCodes.CLOSE_NORMAL, "");
+  // With a reason, as in Discord's own example: the game stayed open when it was empty.
+  quit = () => discord.close(RPCCloseCodes.CLOSE_NORMAL, "The story goes on in the chat");
   const { code } = await discord.commands.authorize({
     client_id: clientId,
     response_type: "code",

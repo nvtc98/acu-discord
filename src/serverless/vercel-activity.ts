@@ -22,7 +22,6 @@ function lazyChat(sql: Sql): StoryChat {
       }),
     ));
   return {
-    lesson: async (...said) => (await load()).lesson(...said),
     scene: async (...said) => (await load()).scene(...said),
   };
 }

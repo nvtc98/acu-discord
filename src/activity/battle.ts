@@ -950,13 +950,26 @@ export class Battle {
         }),
       );
     // The next scene is already on its way to the chat. The battle stays up in case Discord does not close.
+    const where = el("p", "", "The story goes on in your messages with the bot.");
+    where.setAttribute("role", "status");
     const quit = battle.origin === "story" ? exits.quit : undefined;
-    if (quit) actions.append(button("Continue the story", "primary", quit));
+    if (quit) {
+      const go = button("Continue the story", "primary", () => {
+        go.disabled = true;
+        go.textContent = "Closing…";
+        quit();
+        // Discord never answers. Still being here is the only sign that it did not close.
+        setTimeout(() => {
+          go.remove();
+          where.textContent = "Discord did not close the game. Close it yourself: the story goes on in your messages with the bot.";
+        }, 2500);
+      });
+      actions.append(go);
+    }
     actions.append(button(quit ? "Stay in the game" : "Close", again || quit ? "quiet" : "primary", leave));
     const panel = el("div", `result ${outcome}`, el("h2", "", title));
     if (battle.origin !== "duel") panel.append(el("p", "gold", `+${coins} gold`));
-    if (battle.origin === "story")
-      panel.append(el("p", "", "The story goes on in your messages with the bot."));
+    if (battle.origin === "story") panel.append(where);
     panel.append(actions);
     this.root.append(panel);
     actions.querySelector("button")!.focus();
