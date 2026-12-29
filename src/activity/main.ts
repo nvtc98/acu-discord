@@ -1,5 +1,5 @@
 /** The page inside Discord: asks Discord who is playing, then lets them battle. */
-import { DiscordSDK } from "@discord/embedded-app-sdk";
+import { DiscordSDK, RPCCloseCodes } from "@discord/embedded-app-sdk";
 import { DAILY_COINS } from "../game/gacha";
 import * as api from "./api";
 import { Battle } from "./battle";
@@ -18,12 +18,16 @@ const app = document.getElementById("app")!;
 /** Which running Activity this is. People who share it can duel. */
 let instance = new URLSearchParams(location.search).get("instance") ?? "dev";
 
+/** Closes the Activity. Without Discord there is nothing to close, so the page only says so. */
+let quit = () => app.replaceChildren(...messageView("In Discord, the game would close here."));
+
 async function signIn(): Promise<Home> {
   if (__DEV__) return api.signIn(new URLSearchParams(location.search).get("as") ?? "owner");
   const clientId = await api.clientId();
   const discord = new DiscordSDK(clientId);
   await discord.ready();
   instance = discord.instanceId;
+  quit = () => discord.close(RPCCloseCodes.CLOSE_NORMAL, "");
   const { code } = await discord.commands.authorize({
     client_id: clientId,
     response_type: "code",
@@ -150,6 +154,7 @@ async function refresh(): Promise<void> {
 function showBattle(reply: BattleReply, home: Home, started?: Parameters<typeof api.battle>[0]): void {
   const battle = new Battle(reply, home.player, {
     leave: () => void refresh(),
+    quit: () => quit(),
     again:
       started?.action === "start"
         ? () =>

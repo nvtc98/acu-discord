@@ -81,6 +81,8 @@ export interface BattleExits {
   leave(): void;
   /** Another battle like this one; null when there is none to be had. */
   again: (() => void) | null;
+  /** Closes the whole game, back to the chat. */
+  quit?(): void;
 }
 
 export class Battle {
@@ -947,7 +949,10 @@ export class Battle {
           again();
         }),
       );
-    actions.append(button("Close", again ? "quiet" : "primary", leave));
+    // The next scene is already on its way to the chat. The battle stays up in case Discord does not close.
+    const quit = battle.origin === "story" ? exits.quit : undefined;
+    if (quit) actions.append(button("Continue the story", "primary", quit));
+    actions.append(button(quit ? "Stay in the game" : "Close", again || quit ? "quiet" : "primary", leave));
     const panel = el("div", `result ${outcome}`, el("h2", "", title));
     if (battle.origin !== "duel") panel.append(el("p", "gold", `+${coins} gold`));
     if (battle.origin === "story")
