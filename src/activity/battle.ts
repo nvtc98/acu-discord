@@ -52,6 +52,30 @@ const transform = (s: Spot): string =>
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
+type Move = Exclude<Parameters<typeof api.battle>[0], { action: "start" }>;
+
+/** How the table reaches the server: the bot's battles and duels between people each have their own way. */
+export interface Link {
+  ask(move: Move): Promise<BattleReply>;
+  /** The battle as it stands now, or null when it is gone. */
+  current(): Promise<BattleReply | null>;
+  /** In a duel: what the other player has done, or null when there is no news (or `busy` by the time it comes). */
+  watch?(busy: () => boolean): Promise<BattleReply | null>;
+  /** In a duel: milliseconds left in the running turn. */
+  left?(): number;
+}
+
+const BOT: Link = {
+  ask: api.battle,
+  async current() {
+    const { battle } = await api.home();
+    return battle && { battle, steps: [], result: null };
+  },
+};
+
+/** How often to look for news in a duel: while the other player is to move, and while one is oneself. */
+const WATCH_MS = { theirs: 1500, mine: 4000 };
+
 export interface BattleExits {
   /** Back to the first screen. */
   leave(): void;
@@ -90,6 +114,10 @@ export class Battle {
   /** The work that has to finish before the next move can start. */
   private turn: Promise<void> = Promise.resolve();
   private inspectTimer = 0;
+  /** Decided, or left. */
+  private over = false;
+  private readonly clock = el("b", "clock");
+  private ticking = 0;
   /** The last entry of the log when the player's turn began. */
   private turnMark: Element | null = null;
   /** What the effects of single cards may see and touch. */
@@ -109,6 +137,7 @@ export class Battle {
     reply: BattleReply,
     me: { name: string; avatarUrl: string | null },
     private readonly exits: BattleExits,
+    private readonly link: Link = BOT,
   ) {
     const steps = reply.steps;
     this.view = steps[0]?.view ?? reply.battle;
@@ -127,7 +156,7 @@ export class Battle {
     };
     const { hud } = this;
     this.foe.append(
-      avatar(opponent.name, opponent.portrait && portrait(opponent.portrait)),
+      avatar(opponent.name, opponent.portrait ? portrait(opponent.portrait) : opponent.avatarUrl),
       el("div", "who", el("strong", "", opponent.name), el("span", "piles", "Hand ", hud.foeHand, " · Deck ", hud.foeDeck)),
       el("span", "power-total", "Power ", hud.foePower),
     );
@@ -155,7 +184,9 @@ export class Battle {
       this.close();
       exits.leave();
     });
-    leave.title = "The battle is saved. You can come back to it.";
+    leave.title = link.watch
+      ? "Your time goes on running. Come back before it is up."
+      : "The battle is saved. You can come back to it.";
 
     this.log.setAttribute("aria-live", "polite");
     this.root.append(
@@ -163,9 +194,9 @@ export class Battle {
       this.meter,
       this.me,
       this.board,
-      el("div", "info", hud.turn, this.pips),
+      el("div", "info", el("span", "turn-line", hud.turn, this.clock), this.pips),
       this.log,
-      el("div", "controls", this.endButton, el("div", "small", this.undoButton, this.forfeitButton, soundButton(), leave)),
+      el("div", "controls", this.endButton, el("div", "small", ...(link.watch ? [] : [this.undoButton]), this.forfeitButton, soundButton(), leave)),
       this.hand,
       this.stage.behind,
       this.layer,
@@ -187,9 +218,12 @@ export class Battle {
     this.resizer.observe(this.root);
 
     this.turn = this.open(steps.slice(1), reply);
+    if (link.watch) void this.follow();
   }
 
   close(): void {
+    this.over = true;
+    clearInterval(this.ticking);
     setHeat(0);
     this.resizer.disconnect();
     clearTimeout(this.inspectTimer);
@@ -569,10 +603,11 @@ export class Battle {
   }
 
   /** The enemy's card comes from its side face down, turns over long enough to be read, then goes in. */
-  private async enemyPlays(event: Extract<GameEvent, { type: "played" }>): Promise<void> {
+  private async enemyPlays(event: Extract<GameEvent, { type: "played" }>, next: BattleView): Promise<void> {
     sound("reveal");
     const from = this.centre(this.foe);
-    const card: CardView = { uid: event.uid, owner: "top", def: event.card, cost: event.card.cost, power: event.card.power, variant: "metal", lanes: [] };
+    const variant = next.lanes.flat().find((c) => c?.uid === event.uid)?.variant ?? "metal";
+    const card: CardView = { uid: event.uid, owner: "top", def: event.card, cost: event.card.cost, power: event.card.power, variant, lanes: [] };
     const piece = this.add(card, this.spot(from.x, from.y, -8, 0.35), true);
     piece.el.style.zIndex = "60";
     piece.el.classList.add("lifted");
@@ -616,14 +651,45 @@ export class Battle {
         if (!step.view.winner) await this.announce(`${this.view.opponent.name}'s turn`, "theirs");
         continue;
       }
-      if (played?.type === "played" && !(own && played.seat === "bottom")) await this.enemyPlays(played);
+      if (played?.type === "played" && !(own && played.seat === "bottom")) await this.enemyPlays(played, step.view);
       await this.showStep(step);
     }
+    // Too far behind to be shown each move.
+    if (!steps.length && this.link.watch) await this.change(reply.battle);
     this.view = reply.battle;
     if (reply.result) return this.finish(reply);
     if (steps.length && this.view.active === "bottom" && !own) await this.announce("Your turn", "mine");
     if (!own) this.turnMark = this.log.lastElementChild;
     this.release();
+  }
+
+  /** Keeps up with the other player for as long as the duel lasts. */
+  private async follow(): Promise<void> {
+    this.ticking = window.setInterval(() => this.tick(), 500);
+    this.tick();
+    while (!this.over) {
+      const theirs = this.view.active === "top" || !this.link.left!();
+      await new Promise((resolve) => setTimeout(resolve, theirs ? WATCH_MS.theirs : WATCH_MS.mine));
+      const occupied = () => this.over || this.busy || this.drag !== null;
+      if (occupied()) continue;
+      try {
+        const news = await this.link.watch!(occupied);
+        if (!news) continue;
+        this.busy = true;
+        this.select(null);
+        this.turn = this.playBack(news.steps, news);
+        await this.turn;
+      } catch (error) {
+        // A lost connection is simply tried again.
+        if (error instanceof api.ApiError && error.status < 500) await this.recover(error);
+      }
+    }
+  }
+
+  private tick(): void {
+    const seconds = Math.ceil(this.link.left!() / 1000);
+    this.clock.textContent = this.view.winner ? "" : `${seconds}s`;
+    this.clock.classList.toggle("short", seconds <= 10);
   }
 
   /** The stranger teaches: one thought at a time, each read before play goes on. */
@@ -823,7 +889,7 @@ export class Battle {
     this.pips.setAttribute("aria-label", `${energy} energy`);
     this.root.classList.toggle("my-turn", view.active === "bottom");
     this.endButton.disabled = !mine;
-    this.endButton.textContent = view.active === "bottom" ? "End turn" : "Enemy turn";
+    this.endButton.textContent = view.active === "bottom" ? "End turn" : this.link.watch ? "Their turn" : "Enemy turn";
     this.endButton.classList.toggle("nudge", mine && view.me.hand.every((c) => !c.lanes.length));
     this.undoButton.disabled = !mine || !view.canReset;
     this.forfeitButton.disabled = !mine;
@@ -858,7 +924,9 @@ export class Battle {
   }
 
   private finish({ result, battle }: BattleReply): void {
+    this.over = true;
     this.busy = true;
+    if (this.link.watch) this.tick();
     this.select(null);
     this.showNumbers();
     const { outcome, coins } = result!;
@@ -880,7 +948,8 @@ export class Battle {
         }),
       );
     actions.append(button("Close", again ? "quiet" : "primary", leave));
-    const panel = el("div", `result ${outcome}`, el("h2", "", title), el("p", "gold", `+${coins} gold`));
+    const panel = el("div", `result ${outcome}`, el("h2", "", title));
+    if (battle.origin !== "duel") panel.append(el("p", "gold", `+${coins} gold`));
     if (battle.origin === "story")
       panel.append(el("p", "", "The story goes on in your messages with the bot."));
     panel.append(actions);
@@ -896,13 +965,13 @@ export class Battle {
   // ---------------------------------------------------------------- the player's moves
 
   /** Runs one move at a time. `ahead` is what can be shown before the server answers. */
-  private run(ask: Parameters<typeof api.battle>[0], ahead?: () => Promise<void>): void {
+  private run(ask: Move, ahead?: () => Promise<void>): void {
     this.busy = true;
     this.select(null);
     for (const piece of this.pieces.values()) piece.el.classList.remove("ready");
     this.showNumbers();
     this.turn = (async () => {
-      const answer = api.battle(ask);
+      const answer = this.link.ask(ask);
       answer.catch(() => undefined); // handled below, once the movement is over
       try {
         await ahead?.();
@@ -915,7 +984,7 @@ export class Battle {
     })();
   }
 
-  private request(ask: Parameters<typeof api.battle>[0]): void {
+  private request(ask: Move): void {
     if (!this.busy) this.run(ask);
   }
 
@@ -925,13 +994,14 @@ export class Battle {
     this.write(error instanceof api.ApiError ? error.message : "The connection was lost. Trying again…");
     for (let wait = 500; ; wait = Math.min(wait * 2, 8000)) {
       try {
-        const { battle } = await api.home();
-        if (!battle) {
+        const now = await this.link.current();
+        if (this.over) return;
+        if (!now) {
           this.close();
           return this.exits.leave();
         }
-        await this.change(battle);
-        return this.release();
+        await this.change(now.battle);
+        return now.result ? this.finish(now) : this.release();
       } catch (again) {
         if (again instanceof api.ApiError && again.status === 401) return location.reload();
         await new Promise((resolve) => setTimeout(resolve, wait));

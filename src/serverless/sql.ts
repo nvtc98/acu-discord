@@ -26,6 +26,19 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS user_locks (user_id text PRIMARY KEY, expires_at timestamptz NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS continue_presses (user_id text PRIMARY KEY, presses bigint NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS dm_channels (channel_id text PRIMARY KEY, user_id text NOT NULL, last_message_id text)`,
+  `CREATE TABLE IF NOT EXISTS duels (
+     id text PRIMARY KEY,
+     instance text NOT NULL,
+     host text NOT NULL,
+     guest text,
+     status text NOT NULL,
+     winner text,
+     version int NOT NULL DEFAULT 0,
+     data jsonb NOT NULL,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     seen_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS duels_host ON duels (host) WHERE status <> 'over'`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS duels_guest ON duels (guest) WHERE status <> 'over'`,
   `CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value text NOT NULL)`,
 ];
 

@@ -55,7 +55,7 @@ import { resolveStoryBattle } from "../story/engine";
 import { TUTORIAL_INTRO_LINE, tutorialLineFor } from "../story/tutorial";
 import type { Rng } from "../util/rng";
 import { dailyState, isManageRequest, manage } from "./activity-player";
-import type { ActivityUser } from "./activity-token";
+import { mayDuel, type ActivityUser } from "./activity-token";
 import { PgPlayerRepo } from "./pg-repo";
 import { Refusal } from "./refusal";
 import type { Sql } from "./sql";
@@ -95,19 +95,27 @@ function describePlayer(user: ActivityUser, player: Player, rng: Rng, today: str
     borrowed: guests.length,
     duel: atCaveDuel(player) ? caveDuel(player, { collectibleCards: COLLECTIBLE_CARDS, cardIndex: CARD_INDEX, rng }).opponentName : null,
     practice: user.owner,
+    duels: mayDuel(user),
   };
 }
 
 const atCaveDuel = (player: Player): boolean => player.story?.node === "cave_battle";
 
-export function viewOf(session: Session, state: GameState = session.state): BattleView {
+/** What of a battle its view is made from. */
+type Viewed = Pick<Session, "id" | "state" | "variants" | "opponentName" | "opponentPortrait" | "turnSnapshot"> & {
+  origin: BattleView["origin"];
+  opponentAvatarUrl?: string | null;
+  foeVariants?: Session["variants"];
+};
+
+export function viewOf(session: Viewed, state: GameState = session.state): BattleView {
   const { bottom, top } = state.players;
   const mine = state.active === "bottom" && !state.winner;
   const card = (c: CardInstance, now: Pick<CardView, "cost" | "power" | "lanes">): CardView => ({
     uid: c.uid,
     owner: c.owner,
     def: c.def,
-    variant: (c.owner === "bottom" && session.variants[c.def.id]) || DEFAULT_VARIANT,
+    variant: (c.owner === "bottom" ? session.variants : session.foeVariants)?.[c.def.id] || DEFAULT_VARIANT,
     ...now,
   });
   return {
@@ -116,6 +124,7 @@ export function viewOf(session: Session, state: GameState = session.state): Batt
     opponent: {
       name: session.opponentName ?? "The Enemy",
       portrait: session.opponentPortrait,
+      avatarUrl: session.opponentAvatarUrl ?? null,
       hand: top.hand.length,
       deck: top.deck.length,
       power: totalPower(state, "top"),
@@ -161,7 +170,7 @@ const FROM_THE_HAND = "grew cheaper while waiting in hand";
  * Leaves out what the player must not know: the enemy's draws, what it burned, and the names of cards
  * in its hand and deck. The chat words the same events itself and does show those names.
  */
-const visible = (events: readonly GameEvent[]): GameEvent[] =>
+export const visible = (events: readonly GameEvent[]): GameEvent[] =>
   events.flatMap((e) => {
     if (!("seat" in e) || e.seat !== "top") return [e];
     if (e.type === "drew" || e.type === "burned") return [];

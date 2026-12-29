@@ -90,6 +90,8 @@ The card battle as a web page inside Discord: cards are dragged into lanes, and 
 
 What happens in the Activity goes on in the chat (`src/serverless/activity-chat.ts`): when the duel ends, or the daily pack the story waits for is claimed, the bot sends the next scene to the player's DM. The first duel's lessons are shown in the game, and sent to the DM as well.
 
+Duels between two people in the same running Activity (`src/serverless/activity-duel.ts`, `src/activity/duel.ts`) are hidden: only the application's owner and its team see and play them, until `mayDuel` in `src/serverless/activity-token.ts` lets everyone in. To try one locally, open `?as=owner` and `?as=rival` in two windows.
+
 Music and sounds are synthesised in `src/activity/score.ts`, so there are no audio files; players set the volumes under **Sound**.
 
 The page is `src/activity/` and `public/`, its API is `src/serverless/activity.ts`, `activity-battle.ts` and, for everything between battles, `activity-player.ts`. The server runs the rules; the page only sends moves and never learns the enemy's hand. To work on it without Discord or the real database, run `npm run dev:activity` and open `http://127.0.0.1:3100` (`?as=duel` for the story's duel, `?as=new` for a new player). Set `ACTIVITY_PORT` to use another port.

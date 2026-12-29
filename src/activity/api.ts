@@ -1,4 +1,4 @@
-import type { BattleReply, BattleRequest, Home, ManageReply, ManageRequest, SignIn } from "./types";
+import type { BattleReply, BattleRequest, DuelLobby, DuelReply, DuelRequest, Home, ManageReply, ManageRequest, SignIn } from "./types";
 
 /** A refusal the server explained in words fit for the player. */
 export class ApiError extends Error {
@@ -38,4 +38,7 @@ export async function signIn(code: string): Promise<Home> {
 export const home = () => post<Home>({ token, action: "home" });
 export const battle = (request: Exclude<BattleRequest, { action: "home" }>) =>
   post<BattleReply>({ token, ...request });
+type LobbyRequest = Extract<DuelRequest, { instance: string }>;
+export const lobby = (request: LobbyRequest) => post<DuelLobby>({ token, ...request });
+export const duel = (request: Exclude<DuelRequest, LobbyRequest>) => post<DuelReply>({ token, ...request });
 export const manage = (request: ManageRequest) => post<ManageReply>({ token, ...request });

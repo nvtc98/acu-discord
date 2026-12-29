@@ -9,6 +9,12 @@ export interface ActivityUser {
   owner: boolean;
 }
 
+/**
+ * Duels between people are hidden from players for now: only the application's owner and its team see
+ * and play them. Return true here to open them to everyone.
+ */
+export const mayDuel = (user: ActivityUser): boolean => user.owner;
+
 const LIFETIME_MS = 12 * 60 * 60 * 1000;
 
 const sign = (secret: string, payload: string) =>

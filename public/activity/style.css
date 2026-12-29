@@ -1585,6 +1585,61 @@ h3 {
   box-shadow: 0 14px 40px #000d;
 }
 
+/* ------------------------------------------------------------------ duels between people */
+
+.lobby {
+  display: grid;
+  gap: 16px;
+  width: min(560px, 100%);
+  margin: 0 auto;
+}
+.lobby header,
+.challengers li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lobby header {
+  justify-content: space-between;
+}
+.lobby-body,
+.own {
+  display: grid;
+  gap: 12px;
+}
+.challengers {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.challengers li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.challengers strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-line {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+.clock.short {
+  color: #ff8f99;
+}
+
 /* ------------------------------------------------------------------ the stranger's lessons */
 
 .lesson {

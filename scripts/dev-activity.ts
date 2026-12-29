@@ -1,6 +1,7 @@
 /**
  * The Activity on this computer, without Discord or the real database: `npm run dev:activity`.
  * Open http://127.0.0.1:3100 to play as the owner, `?as=duel` for the story's duel, `?as=new` for a new player.
+ * For a duel between two people, open `?as=owner` and `?as=rival` in two windows.
  * ACTIVITY_PORT picks another port.
  */
 import { existsSync } from "node:fs";
@@ -16,13 +17,13 @@ import { testSql } from "../tests/serverless-helpers";
 import { buildPageAssets, buildPageScript } from "./activity-page";
 
 const PORT = Number(process.env.ACTIVITY_PORT ?? 3100);
-const IDS: Record<string, string> = { owner: "100000000000000001", duel: "100000000000000002", new: "100000000000000003" };
+const IDS: Record<string, string> = { owner: "100000000000000001", duel: "100000000000000002", new: "100000000000000003", rival: "100000000000000004" };
 /** About what a move takes in production, so that waiting shows here too. */
 const DELAY_MS = 250;
 
 const sql = await testSql();
 const repo = new PgPlayerRepo(sql);
-for (const who of ["owner", "duel"]) {
+for (const who of ["owner", "duel", "rival"]) {
   await repo.load([IDS[who]]);
   const player = repo.get(IDS[who]);
   // Cards with artwork, some twice so that other colours show up too.
@@ -46,9 +47,10 @@ const discord = (async (input: string | URL | Request, init?: RequestInit) => {
   const url = String(input);
   if (url.endsWith("/oauth2/token"))
     return Response.json({ access_token: new URLSearchParams(String(init?.body)).get("code") });
-  if (url.endsWith("/applications/@me")) return Response.json({ owner: { id: IDS.owner } });
+  if (url.endsWith("/applications/@me")) return Response.json({ team: { members: [{ user: { id: IDS.owner } }, { user: { id: IDS.rival } }] } });
+  if (url.includes("/activity-instances/")) return Response.json({ users: Object.values(IDS) });
   const who = new Headers(init?.headers).get("authorization")!.replace("Bearer ", "");
-  return Response.json({ id: IDS[who] ?? IDS.new, username: who, global_name: "Dev player", avatar: null });
+  return Response.json({ id: IDS[who] ?? IDS.new, username: who, global_name: who === "rival" ? "Rival" : "Dev player", avatar: null });
 }) as typeof fetch;
 
 /** There is no chat here, so what would be said there is printed. */

@@ -26,6 +26,8 @@ export interface ActivityPlayer {
   duel: string | null;
   /** Whether they may start practice battles. */
   practice: boolean;
+  /** Whether they may duel other people. Not open to players yet. */
+  duels: boolean;
 }
 
 export interface CardView {
@@ -43,8 +45,9 @@ export interface CardView {
 /** A battle as the player may see it: nothing about the enemy's hand or either deck but their sizes. */
 export interface BattleView {
   id: string;
-  origin: "practice" | "story";
-  opponent: { name: string; portrait: string | null; hand: number; deck: number; power: number };
+  origin: "practice" | "story" | "duel";
+  /** `portrait` names a picture of ours; `avatarUrl` is a person's own. */
+  opponent: { name: string; portrait: string | null; avatarUrl: string | null; hand: number; deck: number; power: number };
   me: { hand: CardView[]; deck: number; energy: number; power: number };
   /** `lanes[lane][cell]`; cell 0 is the enemy's edge, cell 2 the player's. */
   lanes: (CardView | null)[][];
@@ -73,6 +76,30 @@ export interface BattleReply {
   /** Set once the battle is over. */
   result: { outcome: Outcome; coins: number } | null;
 }
+
+/** The way into duels between people in the same running Activity. */
+export interface DuelLobby {
+  /** The duel they are in. */
+  playing: string | null;
+  /** Whether their own challenge is waiting for someone. */
+  waiting: boolean;
+  challenges: { id: string; name: string; avatarUrl: string | null }[];
+  won: number;
+  lost: number;
+}
+
+export interface DuelReply extends BattleReply {
+  /** Goes up with every move; sent back to be told only what came after. */
+  version: number;
+  /** Milliseconds left in the running turn. */
+  left: number;
+}
+
+export type DuelRequest =
+  | { action: "duel-lobby" | "duel-challenge" | "duel-cancel"; instance: string }
+  | { action: "duel-accept"; instance: string; duel: string }
+  | { action: "duel-play"; duel: string; since: number; uid: number; lane: LaneIndex }
+  | { action: "duel-watch" | "duel-end" | "duel-forfeit"; duel: string; since: number };
 
 export interface Home {
   player: ActivityPlayer;

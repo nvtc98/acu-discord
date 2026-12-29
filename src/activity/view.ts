@@ -14,6 +14,7 @@ export interface HomeActions {
   resume(): void;
   story(): void;
   practice(difficulty: Difficulty): void;
+  duel(): void;
   open(feature: Feature): void;
   inspect(cardId: string): void;
 }
@@ -40,11 +41,16 @@ function bar({ player }: Home): HTMLElement {
 
 function choices({ player, battle }: Home, actions: HomeActions): HTMLElement {
   const box = el("section", "choices");
+  // Hidden from players until duels open to everyone.
+  const duels = player.duels
+    ? [el("h2", "", "Duel a player"), el("p", "note", "Only you and your team can see this."), button("Find an opponent", "", actions.duel)]
+    : [];
   if (battle) {
     box.append(
       el("h2", "", battle.opponent.name),
       el("p", "", `Your battle is on turn ${battle.turn} of ${battle.maxTurns}.`),
       button("Continue battle", "primary", actions.resume),
+      ...duels,
     );
     return box;
   }
@@ -60,6 +66,7 @@ function choices({ player, battle }: Home, actions: HomeActions): HTMLElement {
       levels.append(button(label, "", () => actions.practice(level)));
     box.append(el("h2", "", "Practice battle"), levels);
   }
+  box.append(...duels);
   if (!box.childElementCount)
     box.append(
       el("h2", "", player.started ? "No battle right now" : "Your story comes first"),

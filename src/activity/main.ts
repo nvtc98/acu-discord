@@ -3,6 +3,7 @@ import { DiscordSDK } from "@discord/embedded-app-sdk";
 import { DAILY_COINS } from "../game/gacha";
 import * as api from "./api";
 import { Battle } from "./battle";
+import { DuelLink, lobbyView } from "./duel";
 import { keepFocus } from "./dom";
 import { openCard, openCards, openDeck, openReceived, openShop, type Game } from "./panels";
 import { listenForSound } from "./sound";
@@ -14,11 +15,15 @@ declare const __DEV__: boolean;
 
 const app = document.getElementById("app")!;
 
+/** Which running Activity this is. People who share it can duel. */
+let instance = new URLSearchParams(location.search).get("instance") ?? "dev";
+
 async function signIn(): Promise<Home> {
   if (__DEV__) return api.signIn(new URLSearchParams(location.search).get("as") ?? "owner");
   const clientId = await api.clientId();
   const discord = new DiscordSDK(clientId);
   await discord.ready();
+  instance = discord.instanceId;
   const { code } = await discord.commands.authorize({
     client_id: clientId,
     response_type: "code",
@@ -95,6 +100,7 @@ function showHome(home: Home, error = ""): void {
             resume: () => showBattle({ battle: home.battle!, steps: [], result: null }, home),
             story: () => begin({ action: "start", mode: "story" }),
             practice: (difficulty) => begin({ action: "start", mode: "practice", difficulty }),
+            duel: () => showLobby(home),
             open: (feature) => {
               if (feature === "daily") void claim();
               else if (feature === "shop") openShop(game);
@@ -156,6 +162,29 @@ function showBattle(reply: BattleReply, home: Home, started?: Parameters<typeof 
   shown++;
   app.className = "playing";
   app.replaceChildren(battle.root);
+}
+
+function showLobby(home: Home): void {
+  shown++;
+  app.className = "at-lobby";
+  app.replaceChildren(
+    lobbyView(instance, {
+      leave: () => void refresh(),
+      enter: (duel) => void showDuel(duel, home),
+      explain,
+    }),
+  );
+}
+
+async function showDuel(duel: string, home: Home): Promise<void> {
+  try {
+    const reply = await api.duel({ action: "duel-watch", duel, since: -1 });
+    const battle = new Battle(reply, home.player, { leave: () => void refresh(), again: null }, new DuelLink(duel, reply));
+    app.className = "playing";
+    app.replaceChildren(battle.root);
+  } catch (failure) {
+    showHome(home, explain(failure));
+  }
 }
 
 async function start(): Promise<void> {

@@ -1,6 +1,7 @@
 /** The Discord Activity's API: signs the player in, then takes their moves. */
-import type { BattleRequest, ManageRequest, SignIn } from "../activity/types";
+import type { BattleRequest, DuelRequest, ManageRequest, SignIn } from "../activity/types";
 import { createBattles, type StoryChat } from "./activity-battle";
+import { createDuels } from "./activity-duel";
 import { issueToken, readToken, type ActivityUser } from "./activity-token";
 import { DbLogger } from "./db-logger";
 import { Refusal } from "./refusal";
@@ -20,6 +21,7 @@ export interface ActivityOptions {
   /** Where the story goes on. Without it, it waits for the player's next /story. */
   chat?: StoryChat;
   waitUntil?(work: Promise<unknown>): void;
+  now?: () => number;
   fetch?: typeof fetch;
 }
 
@@ -47,6 +49,32 @@ export function createActivityHandler(options: ActivityOptions) {
     waitUntil: options.waitUntil,
     log: () => new DbLogger(sql, timezone),
   });
+  const duels = createDuels({
+    sql,
+    rng: options.rng,
+    now: options.now,
+    log: () => new DbLogger(sql, timezone),
+    inInstance,
+  });
+
+  /** Seen there a moment ago is good enough: the page asks every few seconds. */
+  const present = new Map<string, number>();
+  async function inInstance(instance: string, userId: string): Promise<boolean> {
+    const key = `${instance} ${userId}`;
+    if ((present.get(key) ?? 0) > Date.now()) return true;
+    const response = await request(
+      `${API}/applications/${clientId}/activity-instances/${encodeURIComponent(instance)}`,
+      { headers: { authorization: `Bot ${options.botToken}` } },
+    );
+    if (response.status === 404) return false;
+    if (!response.ok) throw new Refusal(502, "Discord is not answering. Try again.");
+    const { users } = (await response.json()) as { users: string[] };
+    if (!users.includes(userId)) return false;
+    if (present.size > 500) present.clear();
+    present.set(key, Date.now() + 30_000);
+    return true;
+  }
+
   let schema: Promise<void> | null = null;
   const ready = () =>
     (schema ??= ensureSchema(sql).catch((error) => {
@@ -125,6 +153,7 @@ export function createActivityHandler(options: ActivityOptions) {
       const user = readToken(clientSecret, body.token);
       if (!user) return fail(401, "signed out");
       await ready();
+      if (String(body.action).startsWith("duel-")) return json(await duels(user, body as DuelRequest));
       return json(await battles.act(user, body as BattleRequest | ManageRequest));
     } catch (error) {
       if (error instanceof Refusal) return fail(error.status, error.message);
