@@ -63,6 +63,8 @@ export interface BattleView {
 export interface BattleStep {
   events: GameEvent[];
   view: BattleView;
+  /** What the stranger has to say first. */
+  say?: string[];
 }
 
 export interface BattleReply {
@@ -107,6 +109,6 @@ export interface Granted {
 export interface ManageReply {
   player: ActivityPlayer;
   granted: Granted[];
-  /** True when the story went on because of this; its next scene waits in the chat. */
+  /** True when the story went on because of this; its next scene is told in the chat. */
   storyMoved: boolean;
 }

@@ -1585,6 +1585,33 @@ h3 {
   box-shadow: 0 14px 40px #000d;
 }
 
+/* ------------------------------------------------------------------ the stranger's lessons */
+
+.lesson {
+  position: absolute !important;
+  bottom: max(12px, var(--discord-safe-area-inset-bottom, 0px));
+  left: 50%;
+  z-index: 70;
+  width: min(560px, calc(100% - 24px));
+  padding: 16px 18px 12px;
+  transform: translateX(-50%);
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: var(--raised);
+  box-shadow: 0 14px 40px #000d;
+  animation: appear 0.25s ease-out;
+}
+.lesson > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.lesson .count {
+  color: var(--soft);
+  font-size: 14px;
+}
+
 /* ------------------------------------------------------------------ the end */
 
 .result {

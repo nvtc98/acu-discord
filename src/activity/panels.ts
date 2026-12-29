@@ -314,7 +314,7 @@ export function openReceived(game: Game, title: string, reply: ManageReply, summ
   });
   fitCards(row);
   body.append(row);
-  if (reply.storyMoved) body.append(el("p", "", "Your story goes on in the chat. Use /story with the bot."));
+  if (reply.storyMoved) body.append(el("p", "", "Your story goes on in your messages with the bot."));
   foot.append(el("p", "", summary), button("Done", "primary", () => dialog.close()));
   show(() => {});
   foot.querySelector("button")!.focus();

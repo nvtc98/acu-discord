@@ -36,6 +36,7 @@ import {
   type StoryMessage,
   type StoryScreen,
 } from "../story-view";
+import { sessions } from "../battle-session";
 import { launchStoryBattle } from "../story-battle";
 
 // The story only ever shows/grants collectible cards (the starter book, name matching). It never
@@ -525,6 +526,7 @@ export const storyCommand: Command = {
         return;
       }
       await ctx.repo.save(createPlayer(user.id));
+      sessions.delete(user.id); // else the old battle would stand in for the new story's duel
       ctx.log.game("story_restarted", {
         userId: user.id,
         username: user.username,
@@ -615,16 +617,14 @@ export const storyCommand: Command = {
       return;
     }
     if (kind === "chat") {
-      // The player turned down the Activity: fight this duel as images in the DM.
-      if (!currentView(player, storyContext(ctx)).battle) return;
+      // "Play in chat" on an invitation from before every battle moved to the Activity: invite anew.
       await interaction.update({ components: [] });
-      await launchStoryBattle(
+      await deliverScene(
         ctx,
         user,
         player,
         dmFrom(interaction, ctx.log),
         avatarUrlOf(interaction),
-        true,
       );
       return;
     }

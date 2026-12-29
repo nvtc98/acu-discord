@@ -361,14 +361,18 @@ describe("inviting the player to the Activity", () => {
   const invite = () =>
     shown().find((p) => buttons(p).some((b) => b.custom_id === "activity:open"));
 
-  it("offers the game window for /battle, and still plays in chat on request", async () => {
+  it("sends /battle to the game window, and an old board or offer too", async () => {
     await sendTo(command("battle", [{ name: "difficulty", type: 3, value: "hard" }]));
     expect(await loadSession(sql, USER)).toBeNull();
-    const classic = buttons(invite()).find((b) => b.custom_id !== "activity:open");
+    expect(buttons(invite())).toHaveLength(1);
 
-    await sendTo(press(classic.custom_id, "900000000000000500"));
-    expect(await errors()).toEqual([]);
-    expect((await loadSession(sql, USER))?.difficulty).toBe("hard");
+    for (const old of ["battle:chat:hard", "battle:abc123:end"]) {
+      discord.calls.length = 0;
+      await sendTo(press(old, "900000000000000500"));
+      expect(await errors()).toEqual([]);
+      expect(buttons(invite())).toHaveLength(1);
+      expect(await loadSession(sql, USER)).toBeNull();
+    }
   });
 
   it("opens the Activity on the press, without waiting for a busy player's lock", async () => {
@@ -383,7 +387,7 @@ describe("inviting the player to the Activity", () => {
     expect(discord.calls.filter((c) => c.path.endsWith("/callback")).map((c) => c.body.type)).toEqual([12]);
   });
 
-  it("offers the game window for the story's duel, which can still be fought in chat", async () => {
+  it("sends the story's duel to the game window, from an old invitation too", async () => {
     const repo = new PgPlayerRepo(sql);
     await repo.load([USER]);
     const p = repo.get(USER);
@@ -398,30 +402,14 @@ describe("inviting the player to the Activity", () => {
     expect(invite()).toBeDefined();
     expect(await loadSession(sql, USER)).toBeNull();
 
-    const classic = buttons(invite()).find((b) => b.custom_id !== "activity:open");
+    expect(buttons(invite())).toHaveLength(1);
+
     const inviteId = (await player()).story!.liveMessageId!;
-    await sendTo(press(classic.custom_id, inviteId));
-    expect(await errors()).toEqual([]);
-    expect((await loadSession(sql, USER))?.origin).toBe("story");
-
-    // An old invitation must not start a second duel.
-    const before = (await loadSession(sql, USER))!.id;
-    await sendTo(press(classic.custom_id, inviteId));
-    expect((await loadSession(sql, USER))!.id).toBe(before);
-
-    // Coming back to a duel in progress offers the game window again, and the chat goes on with the same duel.
     discord.calls.length = 0;
-    await sendTo(command("story"));
-    const again = shown().find((m) => buttons(m).some((b) => b.custom_id === "story:gate:resume"));
-    const [live] = await sql<{ message_id: string }>("SELECT message_id FROM live_gates WHERE user_id = $1", [USER]);
-    await sendTo(press(buttons(again)[0].custom_id, live.message_id));
-    expect(invite()?.content).toContain("still going");
-    const chat = buttons(invite()).find((b) => b.custom_id !== "activity:open");
-    discord.calls.length = 0;
-    await sendTo(press(chat.custom_id, (await player()).story!.liveMessageId!));
+    await sendTo(press("story:cave_battle:chat", inviteId));
     expect(await errors()).toEqual([]);
-    expect(invite()).toBeUndefined();
-    expect(shown().some((m) => buttons(m).some((b) => b.custom_id.startsWith("battle:")))).toBe(true);
-    expect((await loadSession(sql, USER))!.id).toBe(before);
+    expect(buttons(invite())).toHaveLength(1);
+    expect((await player()).story!.liveMessageId).not.toBe(inviteId);
+    expect(await loadSession(sql, USER)).toBeNull();
   }, 30_000);
 });

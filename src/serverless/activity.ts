@@ -1,6 +1,6 @@
 /** The Discord Activity's API: signs the player in, then takes their moves. */
 import type { BattleRequest, ManageRequest, SignIn } from "../activity/types";
-import { createBattles } from "./activity-battle";
+import { createBattles, type StoryChat } from "./activity-battle";
 import { issueToken, readToken, type ActivityUser } from "./activity-token";
 import { DbLogger } from "./db-logger";
 import { Refusal } from "./refusal";
@@ -17,6 +17,9 @@ export interface ActivityOptions {
   timezone?: string;
   rng?: () => number;
   lockWaitMs?: number;
+  /** Where the story goes on. Without it, it waits for the player's next /story. */
+  chat?: StoryChat;
+  waitUntil?(work: Promise<unknown>): void;
   fetch?: typeof fetch;
 }
 
@@ -40,6 +43,8 @@ export function createActivityHandler(options: ActivityOptions) {
     timezone,
     rng: options.rng,
     lockWaitMs: options.lockWaitMs,
+    chat: options.chat,
+    waitUntil: options.waitUntil,
     log: () => new DbLogger(sql, timezone),
   });
   let schema: Promise<void> | null = null;

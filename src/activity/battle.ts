@@ -15,7 +15,7 @@ import {
 import * as api from "./api";
 import { describe, face, portrait, READABLE, TINY } from "./card";
 import { grown, moo } from "./cows";
-import { avatar, button, el } from "./dom";
+import { avatar, button, el, emphasised } from "./dom";
 import { hasEffect, prepare } from "./effects";
 import type { Table } from "./cast";
 import { logEntry, note } from "./log";
@@ -609,6 +609,7 @@ export class Battle {
 
   private async playBack(steps: BattleStep[], reply: BattleReply, own = false): Promise<void> {
     for (const step of steps) {
+      if (step.say) await this.speak(step.say);
       const played = step.events.find((e) => e.type === "played");
       if (step.view.active === "top" && this.view.active === "bottom") {
         await this.showStep(step);
@@ -623,6 +624,25 @@ export class Battle {
     if (steps.length && this.view.active === "bottom" && !own) await this.announce("Your turn", "mine");
     if (!own) this.turnMark = this.log.lastElementChild;
     this.release();
+  }
+
+  /** The stranger teaches: one thought at a time, each read before play goes on. */
+  private async speak(lines: string[]): Promise<void> {
+    const words = el("p");
+    const count = el("span", "count");
+    let read = () => {};
+    const next = button("Continue", "primary", () => read());
+    const box = el("section", "lesson", words, el("div", "", count, next));
+    box.setAttribute("aria-label", "The stranger");
+    words.setAttribute("aria-live", "polite");
+    this.root.append(box);
+    for (const [i, line] of lines.entries()) {
+      words.replaceChildren(...emphasised(line));
+      count.textContent = lines.length > 1 ? `${i + 1} / ${lines.length}` : "";
+      next.focus({ preventScroll: true });
+      await new Promise<void>((resolve) => (read = resolve));
+    }
+    box.remove();
   }
 
   private release(): void {
@@ -862,7 +882,7 @@ export class Battle {
     actions.append(button("Close", again ? "quiet" : "primary", leave));
     const panel = el("div", `result ${outcome}`, el("h2", "", title), el("p", "gold", `+${coins} gold`));
     if (battle.origin === "story")
-      panel.append(el("p", "", "The story goes on in your messages with the bot. Use /story there."));
+      panel.append(el("p", "", "The story goes on in your messages with the bot."));
     panel.append(actions);
     this.root.append(panel);
     actions.querySelector("button")!.focus();

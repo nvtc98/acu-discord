@@ -4,7 +4,8 @@ import type { Player } from "../game/player";
 // The in-battle tutorial COPY + lesson selection. This module is pure: given a beat and the live
 // player, it decides what (if anything) the bot should say and, as a side effect, flips the matching
 // "already taught" flag on `player.story.tutorial` so each lesson is said exactly once. It does NO
-// I/O — the launcher (src/discord/story-battle.ts) owns the DM send + re-anchor. Keeping the content
+// I/O — the launcher (src/discord/story-battle.ts) owns the DM send + re-anchor, and the Activity's API
+// (src/serverless/activity-battle.ts) sends the lines to the page and the DM. Keeping the content
 // here makes the teaching order unit-testable without any Discord mocks.
 //
 // Voice: single stranger, archaic-but-clear (per .kiro/steering/voice-and-tone.md). Narration leans
@@ -30,7 +31,7 @@ export const TUTORIAL_INTRO_LINE =
  * Each element is one DM bubble; the caller sends them in order, then re-anchors the board once.
  */
 export function tutorialLineFor(
-  ev: BattleBeat,
+  ev: Pick<BattleBeat, "phase" | "session">,
   player: Player,
 ): string[] | null {
   const t = player.story?.tutorial;

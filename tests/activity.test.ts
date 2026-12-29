@@ -5,6 +5,7 @@ import { grantCard, type Player } from "../src/game/player";
 import { createActivityHandler } from "../src/serverless/activity";
 import { PgPlayerRepo } from "../src/serverless/pg-repo";
 import { acquireUserLock, loadSession, saveSession } from "../src/serverless/stores";
+import type { StoryChat } from "../src/serverless/activity-battle";
 import { readToken } from "../src/serverless/activity-token";
 import { COLLECTIBLE_CARD_INDEX } from "../src/data/cards";
 import type { CardDef, GameEvent, GameState, Seat } from "../src/engine/types";
@@ -35,9 +36,17 @@ function fakeDiscord(calls: { url: string; init?: RequestInit }[] = []): typeof 
 const post = (body: string) =>
   new Request("https://bot.example/api/activity", { method: "POST", body });
 
+/** What the bot was asked to say in the player's DM. */
+const said: { lines?: readonly string[]; scene?: string; old?: string | null }[] = [];
+const chat: StoryChat = {
+  lesson: async (_id, lines) => void said.push({ lines }),
+  scene: async (_user, p) => void said.push({ scene: p.story!.node, old: p.story!.liveMessageId }),
+};
+
 async function setup(fetchImpl = fakeDiscord()) {
+  said.length = 0;
   const sql = await testSql();
-  const handle = createActivityHandler({ sql, clientId: "42", clientSecret: "shh", botToken: "bot", rng: mulberry32(7), lockWaitMs: 50, fetch: fetchImpl });
+  const handle = createActivityHandler({ sql, clientId: "42", clientSecret: "shh", botToken: "bot", rng: mulberry32(7), lockWaitMs: 50, fetch: fetchImpl, chat });
   return { sql, handle };
 }
 
@@ -304,6 +313,57 @@ describe("battles in the Activity", () => {
     expect((await read()).story!.node).toBe(last.result!.outcome === "won" ? "victory_praise" : "cave_loss");
   });
 
+  it("goes on in the chat when the duel ends, letting the new scene's buttons work", async () => {
+    const { ask, player: read } = await player((p) => {
+      atDuel(p);
+      p.story!.liveMessageId = "invite";
+    });
+    const { battle } = await ask({ action: "start", mode: "story" });
+    said.length = 0;
+    await ask({ action: "forfeit", battle: battle.id });
+    expect(said).toEqual([{ scene: "cave_loss", old: "invite" }]);
+    expect((await read()).story).toMatchObject({ node: "cave_loss", liveMessageId: null });
+  });
+
+  it("teaches the first duel once, in the game and in the chat", async () => {
+    const { ask, player: read } = await player(atDuel);
+    const lessons = (reply: BattleReply) => reply.steps.flatMap((s) => s.say ?? []);
+    const started = await ask({ action: "start", mode: "story" });
+    expect(lessons(started)[0]).toContain("I shall teach thee");
+    expect(started.steps[1].say).toBeDefined(); // the board is explained before SPD moves
+    expect(started.steps.at(-1)!.say!.join()).toContain("Now it is thy move");
+    expect(said.flatMap((m) => m.lines ?? [])).toEqual(lessons(started));
+
+    const ended = await ask({ action: "end", battle: started.battle.id });
+    expect(ended.steps[0].say).toHaveLength(1);
+    expect(lessons(ended)).toHaveLength(1);
+    const again = await ask({ action: "end", battle: started.battle.id });
+    expect(lessons(again)).toEqual([]);
+    expect((await read()).story!.tutorial).toMatchObject({ goal: true, play: true, endTurn: true });
+  });
+
+  it("teaches nothing in practice or once the duel has been won", async () => {
+    const practice = await player();
+    await practice.ask({ action: "start", mode: "practice", difficulty: "easy" });
+    const won = await player((p) => {
+      atDuel(p);
+      p.story!.caveWon = true;
+    });
+    expect((await won.ask({ action: "start", mode: "story" })).steps.some((s) => s.say)).toBe(false);
+    expect(said).toEqual([]);
+  });
+
+  it("finishes an enemy turn that the chat left half done", async () => {
+    const { sql, send } = await player();
+    const { session } = newBattle(
+      { userId: USER, deck: COLLECTIBLE_CARDS.slice(0, 16), opponentDeck: COLLECTIBLE_CARDS.slice(0, 16), difficulty: "easy", variants: {}, first: "top" },
+      mulberry32(1),
+    );
+    await saveSession(sql, session);
+    expect((await (await send({ action: "home" })).json()).battle.active).toBe("bottom");
+    expect((await loadSession(sql, USER))!.state.active).toBe("bottom");
+  });
+
   it("keeps practice for the owner, and the duel for its place in the story", async () => {
     OWNER = "555555555555555555";
     try {
@@ -351,6 +411,7 @@ describe("the Activity between battles", () => {
     });
     expect(await (await send({ action: "daily" })).json()).toMatchObject({ storyMoved: true });
     expect((await stored()).story).toMatchObject({ node: "victory_daily_done", awaitingDaily: false });
+    expect(said).toMatchObject([{ scene: "victory_daily_done" }]);
   });
 
   it("keeps the daily pack closed, and stores nothing, before the story starts", async () => {

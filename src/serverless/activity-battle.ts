@@ -15,7 +15,7 @@ import type {
 } from "../activity/types";
 import { CARDS, CARD_INDEX, COLLECTIBLE_CARDS, COLLECTIBLE_CARD_INDEX } from "../data/cards";
 import { DEFAULT_VARIANT } from "../data/variants";
-import type { Session } from "../discord/battle-session";
+import type { BattlePhase, Session } from "../discord/battle-session";
 import type { Difficulty } from "../engine/ai";
 import { advanceAiBeats } from "../engine/ai-playback";
 import { describeEvents } from "../engine/events";
@@ -52,6 +52,7 @@ import { hasPlayed, type Player } from "../game/player";
 import { applyBattleResult, type Outcome } from "../game/rewards";
 import type { Logger } from "../log/logger";
 import { resolveStoryBattle } from "../story/engine";
+import { TUTORIAL_INTRO_LINE, tutorialLineFor } from "../story/tutorial";
 import type { Rng } from "../util/rng";
 import { dailyState, isManageRequest, manage } from "./activity-player";
 import type { ActivityUser } from "./activity-token";
@@ -59,6 +60,14 @@ import { PgPlayerRepo } from "./pg-repo";
 import { Refusal } from "./refusal";
 import type { Sql } from "./sql";
 import { acquireUserLock, deleteSession, loadSession, saveSession } from "./stores";
+
+/** The player's DM with the bot, where the story is told. */
+export interface StoryChat {
+  /** What the stranger teaches during the first duel. */
+  lesson(userId: string, lines: readonly string[]): Promise<void>;
+  /** The scene the player's story is in now. */
+  scene(user: { id: string; username: string }, player: Player): Promise<void>;
+}
 
 const LANES: readonly LaneIndex[] = [0, 1, 2];
 const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard"];
@@ -169,10 +178,48 @@ export function createBattles(options: {
   timezone: string;
   rng?: Rng;
   lockWaitMs?: number;
+  chat?: StoryChat;
+  /** Keeps the function alive for work that outlasts the response. */
+  waitUntil?(work: Promise<unknown>): void;
 }) {
-  const { sql } = options;
+  const { sql, chat } = options;
   const today = () => todayKey(new Date(), options.timezone);
   const rng = options.rng ?? Math.random;
+
+  /** Says something in the chat without keeping the page waiting. A failure there never spoils a move. */
+  function tell(message: (chat: StoryChat) => Promise<void>): void {
+    if (!chat) return;
+    const work = message(chat).catch((error) => console.error("Could not go on in the chat:", error));
+    options.waitUntil?.(work);
+  }
+
+  /** Tells the player's new scene in the chat. Call before saving the player. */
+  function continueStory(user: ActivityUser, player: Player): void {
+    const told = structuredClone(player);
+    tell((chat) => chat.scene({ id: user.id, username: user.name }, told));
+    // The new scene's buttons get an id only later. Until then none is known, which lets any button of
+    // this scene work; the message that holds the old ones is still named in `told`.
+    if (player.story) player.story.liveMessageId = null;
+  }
+
+  /** What the stranger teaches at this moment of the first duel, if anything. Also said in the chat. */
+  function teach(session: Session, player: Player, phase: BattlePhase): string[] | undefined {
+    if (session.origin !== "story" || !player.story || player.story.caveWon) return undefined;
+    player.story.tutorial ??= {};
+    const lines = tutorialLineFor({ phase, session }, player);
+    if (!lines) return undefined;
+    if (phase === "battle-start") lines.unshift(TUTORIAL_INTRO_LINE);
+    tell((chat) => chat.lesson(player.id, lines));
+    return lines;
+  }
+
+  /** The enemy's turn, with the lesson that follows it once the player can move. */
+  function enemyTurnTaught(session: Session, player: Player, events: GameEvent[]): BattleStep[] {
+    const steps = enemyTurn(session, events);
+    if (session.state.winner) return steps;
+    const say = teach(session, player, "after-enemy-turn");
+    return say ? [...steps, { events: [], view: viewOf(session), say }] : steps;
+  }
 
   async function withLock<T>(userId: string, work: () => Promise<T>): Promise<T> {
     const until = Date.now() + (options.lockWaitMs ?? 4000);
@@ -193,12 +240,20 @@ export function createBattles(options: {
   /** The battle in progress, if any: the live one, else the one saved with the story. */
   async function current(player: Player, user: ActivityUser): Promise<Session | null> {
     const live = await loadSession(sql, player.id);
-    if (live && !live.state.winner) return live;
     const saved = atCaveDuel(player) ? player.story!.battle : null;
-    if (!saved || saved.state.winner) return null;
-    const session = resumeStoryBattle(saved, player, user.avatarUrl);
+    const session =
+      live && !live.state.winner
+        ? live
+        : saved && !saved.state.winner
+          ? resumeStoryBattle(saved, player, user.avatarUrl)
+          : null;
+    if (!session) return null;
+    // The chat could be cut short during the enemy's turn. Nobody else would finish it.
+    const cutShort = session.state.active === "top";
+    if (cutShort) enemyTurn(session, []);
+    if (session.state.winner) return null;
     // Stored at once, so the id the page is given stays valid.
-    await saveSession(sql, session);
+    if (cutShort || session !== live) await saveSession(sql, session);
     return session;
   }
 
@@ -217,6 +272,7 @@ export function createBattles(options: {
   /** Stores the battle, or its outcome once it is decided. */
   async function settle(
     session: Session,
+    user: ActivityUser,
     player: Player,
     repo: PgPlayerRepo,
     log: Logger,
@@ -237,12 +293,13 @@ export function createBattles(options: {
     const coins = applyBattleResult(player, session.difficulty, outcome);
     if (story) {
       story.battle ??= toStoryBattleState(session);
-      // The story knows only wins and losses. Its next scene waits in the chat.
-      resolveStoryBattle(player, outcome === "won" ? "won" : "lost", {
+      // The story knows only wins and losses.
+      const moved = resolveStoryBattle(player, outcome === "won" ? "won" : "lost", {
         rng,
         cards: COLLECTIBLE_CARDS,
         cardIndex: COLLECTIBLE_CARD_INDEX,
       });
+      if (moved.ok) continueStory(user, player);
     }
     // First, so that a repeated request cannot be paid twice.
     await deleteSession(sql, player.id);
@@ -303,15 +360,16 @@ export function createBattles(options: {
       place: "activity",
     });
     const opening: BattleStep = { events: [], view: viewOf(session) };
-    return {
-      session,
-      steps: [opening, ...(session.state.active === "top" ? enemyTurn(session, events) : [])],
-    };
+    const say = teach(session, player, "battle-start");
+    const steps = [opening, ...(say ? [{ ...opening, say }] : [])];
+    if (session.state.active === "top") steps.push(...enemyTurnTaught(session, player, events));
+    return { session, steps };
   }
 
   function move(
     request: Exclude<BattleRequest, { action: "home" | "start" }>,
     session: Session,
+    player: Player,
     events: GameEvent[],
   ): BattleStep[] {
     if (session.state.active !== "bottom") throw new Refusal(409, "It is not your turn.");
@@ -331,9 +389,10 @@ export function createBattles(options: {
         return [step];
       }
       case "end": {
+        const say = teach(session, player, "after-player-end-turn");
         const step = apply(endTurn(session.state, rng));
         pushLog(session, [...session.log, ...describeEvents(step.events, "bottom")]);
-        return [step, ...enemyTurn(session, events)];
+        return [say ? { ...step, say } : step, ...enemyTurnTaught(session, player, events)];
       }
       case "forfeit":
         return [apply(forfeit(session.state, "bottom"))];
@@ -369,6 +428,7 @@ export function createBattles(options: {
       const player = repo.get(user.id);
       if (isManageRequest(request)) {
         const done = manage(player, user, request, { rng, today: today(), log });
+        if (done.storyMoved) continueStory(user, player);
         await repo.save(player);
         await log.flush();
         return { player: describePlayer(user, player, rng, today()), ...done };
@@ -382,11 +442,11 @@ export function createBattles(options: {
         ({ session, steps } = await start(request, user, player, events, log));
       } else {
         if (!session || session.id !== request.battle) throw new Refusal(410, "This battle has ended.");
-        steps = move(request, session, events);
+        steps = move(request, session, player, events);
       }
       for (const event of loggable(events))
         log.game("battle_event", { userId: user.id, battleId: session.id, ...event });
-      const result = await settle(session, player, repo, log, request.action === "forfeit");
+      const result = await settle(session, user, player, repo, log, request.action === "forfeit");
       await log.flush();
       return { battle: viewOf(session), steps, result };
     });

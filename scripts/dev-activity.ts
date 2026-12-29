@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { COLLECTIBLE_CARDS, COLLECTIBLE_CARD_INDEX } from "../src/data/cards";
-import { grantCard } from "../src/game/player";
+import { grantCard, type Player } from "../src/game/player";
 import { createActivityHandler } from "../src/serverless/activity";
 import { PgPlayerRepo } from "../src/serverless/pg-repo";
 import { ensureStory } from "../src/story/engine";
@@ -51,7 +51,13 @@ const discord = (async (input: string | URL | Request, init?: RequestInit) => {
   return Response.json({ id: IDS[who] ?? IDS.new, username: who, global_name: "Dev player", avatar: null });
 }) as typeof fetch;
 
-const handle = createActivityHandler({ sql, clientId: "dev", clientSecret: "dev", botToken: "dev", fetch: discord });
+/** There is no chat here, so what would be said there is printed. */
+const chat = {
+  lesson: async (_id: string, lines: readonly string[]) => lines.forEach((line) => console.log(`[chat] ${line}`)),
+  scene: async (_user: object, player: Player) => console.log(`[chat] the story goes on at "${player.story?.node}"`),
+};
+
+const handle = createActivityHandler({ sql, clientId: "dev", clientSecret: "dev", botToken: "dev", fetch: discord, chat });
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css",

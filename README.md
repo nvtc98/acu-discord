@@ -86,7 +86,9 @@ Differences from a long-running bot:
 
 ### Activity (web page inside Discord)
 
-The card battle as a web page inside Discord: cards are dragged into lanes, and every push is animated. The first screen shows the player's progress and deck, starts the story's duel (and practice battles, for the owner), and has a tile for each thing the commands do: the daily pack, the shop, the collection, the deck and a list of all cards. It shares its battles with the chat: one started in either place can be continued in the other. Once `DISCORD_CLIENT_SECRET` is set, `/battle` and the story's duel offer two buttons: **Open the game** (the Activity) and **Play in chat** (the battle drawn as images).
+The card battle as a web page inside Discord: cards are dragged into lanes, and every push is animated. The first screen shows the player's progress and deck, starts the story's duel (and practice battles, for the owner), and has a tile for each thing the commands do: the daily pack, the shop, the collection, the deck and a list of all cards. Once `DISCORD_CLIENT_SECRET` is set, every battle is played here: `/battle` and the story's duel only send an **Open the game** button. The battle drawn as images in the chat is on hold and runs only where there is no Activity (without that variable, or with `npm run dev`).
+
+What happens in the Activity goes on in the chat (`src/serverless/activity-chat.ts`): when the duel ends, or the daily pack the story waits for is claimed, the bot sends the next scene to the player's DM. The first duel's lessons are shown in the game, and sent to the DM as well.
 
 Music and sounds are synthesised in `src/activity/score.ts`, so there are no audio files; players set the volumes under **Sound**.
 

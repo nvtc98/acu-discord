@@ -1,8 +1,4 @@
-import {
-  MessageFlags,
-  type ChatInputCommandInteraction,
-  type MessageComponentInteraction,
-} from "discord.js";
+import { MessageFlags, type ChatInputCommandInteraction } from "discord.js";
 import type { Difficulty } from "../../engine/ai";
 import { opponentDeck, resolveDeck } from "../../game/deck";
 import { renderBattle } from "../battle-view";
@@ -10,6 +6,7 @@ import {
   animateOpeningTurn,
   handleBattleComponent,
   opponentOpens,
+  sessions,
   startBattle,
   withImage,
   type AnimationSurface,
@@ -17,9 +14,6 @@ import {
 import { activityInvite } from "../activity-invite";
 import { slash, type AppContext, type Command } from "../command";
 import { isOwner } from "../owner";
-
-/** Button prefix: play a practice battle as images in the chat. The difficulty follows. */
-const PLAY_IN_CHAT = "battle:chat:";
 
 export const battleCommand: Command = {
   data: slash(
@@ -49,7 +43,7 @@ export const battleCommand: Command = {
       "normal") as Difficulty;
     if (ctx.activity) {
       await interaction.reply({
-        ...activityInvite(`${PLAY_IN_CHAT}${difficulty}`),
+        ...activityInvite(),
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -60,21 +54,22 @@ export const battleCommand: Command = {
   },
 
   async component(interaction, ctx) {
-    if (interaction.customId.startsWith(PLAY_IN_CHAT)) {
-      const difficulty = interaction.customId.slice(PLAY_IN_CHAT.length);
-      // The invitation turns into the board, so later edits of the reply reach the board as well.
-      await playInChat(interaction, ctx, difficulty as Difficulty, (screen) =>
-        interaction.update(screen),
-      );
+    if (ctx.activity) {
+      // A board (or an offer to play in the chat) from before battles moved to the Activity.
+      await interaction.update({
+        ...activityInvite(sessions.has(interaction.user.id)),
+        embeds: [],
+        attachments: [],
+      });
       return;
     }
     await handleBattleComponent(interaction, ctx);
   },
 };
 
-/** The battle drawn as images in the chat. `post` puts up the first board. */
+/** The battle drawn as images in the chat; only where there is no Activity. `post` puts up the first board. */
 async function playInChat(
-  interaction: ChatInputCommandInteraction | MessageComponentInteraction,
+  interaction: ChatInputCommandInteraction,
   ctx: AppContext,
   difficulty: Difficulty,
   post: (screen: ReturnType<typeof renderBattle>) => Promise<unknown>,

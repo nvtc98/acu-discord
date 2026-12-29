@@ -39,7 +39,14 @@ function explain(failure: unknown): string {
   return "Could not reach the game. Try again.";
 }
 
+/** Goes up with every change of screen, so that work begun for an earlier one can tell. */
+let shown = 0;
+const LOOK_EVERY_MS = 4000;
+/** About ten minutes; someone who left the page open is not waiting for a duel. */
+const LOOKS = 150;
+
 function showHome(home: Home, error = ""): void {
+  const screen = ++shown;
   let busy = false;
   /** One request at a time; its failure is shown on the first screen. */
   const attempt = (work: () => Promise<void>) => async () => {
@@ -104,6 +111,23 @@ function showHome(home: Home, error = ""): void {
     if (strip) strip.scrollLeft = scrolled;
   };
   draw(error);
+
+  // The chat may be about to open a duel (its "Try again", say), which should then show here by itself.
+  if (home.battle || home.player.duel || !home.player.started) return;
+  let looks = 0;
+  const look = async () => {
+    if (screen !== shown || ++looks > LOOKS) return;
+    if (!document.hidden && !busy) {
+      const next = await api.home().catch(() => null);
+      if (screen !== shown) return;
+      if (next && !busy && (next.battle || next.player.duel)) {
+        home = next;
+        return draw();
+      }
+    }
+    setTimeout(look, LOOK_EVERY_MS);
+  };
+  setTimeout(look, LOOK_EVERY_MS);
 }
 
 async function refresh(): Promise<void> {
@@ -129,6 +153,7 @@ function showBattle(reply: BattleReply, home: Home, started?: Parameters<typeof 
             )
         : null,
   });
+  shown++;
   app.className = "playing";
   app.replaceChildren(battle.root);
 }

@@ -47,7 +47,7 @@ export interface HandlerOptions {
   logContent: boolean;
   /** Loads the image renderer. Called once the acknowledgement timer runs, since loading takes a while. */
   images(): Promise<AppContext["images"]>;
-  /** Whether battles are offered in the Activity first. */
+  /** Whether battles are played in the Activity. */
   activity?: boolean;
   /** Keeps the function alive for work that outlasts the HTTP response. */
   waitUntil(work: Promise<unknown>): void;
@@ -89,12 +89,18 @@ export const channelHistory =
       query: new URLSearchParams({ after, limit: "100" }),
     })) as DmMessage[];
 
+/**
+ * Normally filled in by the gateway's ready event; DM lookup, owner checks and entitlements read them.
+ * A bot's user id is its application id.
+ */
+export function introduce(client: Client<true>, applicationId: string): void {
+  client.user ??= new (ClientUser as any)(client, { id: applicationId, bot: true });
+  client.application ??= new (ClientApplication as any)(client, { id: applicationId });
+}
+
 /** Turns a raw payload into the same interaction object the gateway would have produced. */
 function toInteraction(client: Client<true>, data: any): Interaction | null {
-  // Normally filled in by the gateway's ready event; DM lookup, owner checks and entitlements read them.
-  // A bot's user id is its application id.
-  client.user ??= new (ClientUser as any)(client, { id: data.application_id, bot: true });
-  client.application ??= new (ClientApplication as any)(client, { id: data.application_id });
+  introduce(client, data.application_id);
   let interaction: Interaction | null = null;
   const capture = (created: Interaction) => (interaction = created);
   client.on(Events.InteractionCreate, capture);

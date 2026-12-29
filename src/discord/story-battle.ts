@@ -176,7 +176,7 @@ export function hydrateStorySession(
  * Launches (or resumes) the cave battle inside the DM. Called from deliverScene when the player enters
  * `cave_battle`. Branches RESUME (an unfinished saved game: rebuild the session verbatim) vs FRESH
  * (first entry, or a retry after a lost/cleared snapshot: resolve decks, start a new game). Where the
- * Activity is available the battle, new or not, is offered there first, unless `inChat` says the player chose the chat.
+ * Activity is available the battle, new or not, is always played there, and this only sends the way in.
  */
 export async function launchStoryBattle(
   ctx: AppContext,
@@ -184,7 +184,6 @@ export async function launchStoryBattle(
   player: Player,
   dm: DmChannel,
   avatarUrl: string | null,
-  inChat = false,
 ): Promise<void> {
   const onStoryEnd = makeOnStoryEnd(ctx, dm);
   const boSpd = NPC_INDEX.get("bo-spd");
@@ -201,9 +200,9 @@ export async function launchStoryBattle(
   const canResume = snap != null && snap.state.winner === null;
 
   // Before the branches below, so that a duel in progress can be taken to the Activity as well.
-  if (ctx.activity && !inChat) {
+  if (ctx.activity) {
     const underway = live?.origin === "story" || canResume;
-    const sent = await dm.send(activityInvite(`story:${player.story!.node}:chat`, underway));
+    const sent = await dm.send(activityInvite(underway));
     recordLive(user.id, sent.id, player);
     await ctx.repo.save(player);
     return;

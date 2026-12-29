@@ -61,7 +61,7 @@ export function manage(
         coinsAwarded: result.coins,
         coinsTotal: player.coins,
       });
-      // The scene that follows waits in the chat, as after a duel.
+      // The scene that follows is told in the chat, as after a duel.
       const storyMoved = advanceParkedDaily(player, {
         rng,
         cards: COLLECTIBLE_CARDS,

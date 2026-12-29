@@ -26,15 +26,18 @@ for (const file of await readdir(join(ASSETS_DIR, "cards"))) {
   count++;
 }
 
-await build({
-  entryPoints: ["src/serverless/vercel.ts", "src/serverless/vercel-say.ts", "src/serverless/vercel-activity.ts"],
+await rm("dist", { recursive: true, force: true });
+const functions = {
   outdir: "dist",
   bundle: true,
   packages: "external",
   platform: "node",
   format: "esm",
   target: "node20",
-});
+} as const;
+await build({ ...functions, entryPoints: ["src/serverless/vercel.ts", "src/serverless/vercel-say.ts"] });
+// Split, so that the chat (and discord.js with it) is a file of its own that loads only when needed.
+await build({ ...functions, entryPoints: ["src/serverless/vercel-activity.ts"], splitting: true });
 
 await Promise.all([buildPageAssets(), buildPageScript()]);
 console.log(`Built dist/, the Activity page and ${count} card images.`);

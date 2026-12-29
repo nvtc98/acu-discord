@@ -15,6 +15,15 @@ export function button(label: string, className: string, onClick: () => void): H
   return node;
 }
 
+/** Text with *stress* and **stronger stress**, as the chat writes it. */
+export const emphasised = (text: string): Child[] =>
+  text
+    .split(/(\*\*.+?\*\*|\*.+?\*)/)
+    .filter(Boolean)
+    .map((part) =>
+      part.startsWith("**") ? el("strong", "", part.slice(2, -2)) : part.startsWith("*") ? el("em", "", part.slice(1, -1)) : part,
+    );
+
 /** A round picture of a player, or their initial when there is none (or it fails to load). */
 export function avatar(name: string, url: string | null): HTMLElement {
   const initial = el("span", "avatar", [...name][0]?.toUpperCase() ?? "?");
