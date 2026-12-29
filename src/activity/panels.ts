@@ -156,7 +156,7 @@ export function openCard(game: Game, def: CardDef): void {
   dialog.scrollTop = 0;
 }
 
-/** The player's own cards, or every card there is. */
+/** The player's own cards, or every card there is, with those not unlocked yet face down after the others. */
 export function openCards(game: Game, which: "collection" | "cards"): void {
   const mine = which === "collection";
   const { body, dialog, show } = panel(game, mine ? "Your collection" : "All cards", "browse");
@@ -173,21 +173,21 @@ export function openCards(game: Game, which: "collection" | "cards"): void {
   const draw = () => {
     const { cards, collectible } = game.player();
     const wanted = normalize(search.value);
-    const found = COLLECTIBLE.filter((def) => (!mine || cards[def.id]) && normalize(def.name).includes(wanted));
-    count.textContent = wanted ? `${found.length} found` : mine ? `${found.length} of ${collectible} cards` : `${found.length} cards`;
+    // A search only looks through the player's own cards: finding a face-down one would give away its name.
+    const found = COLLECTIBLE.filter((def) => cards[def.id] && normalize(def.name).includes(wanted));
+    const faceDown = mine || wanted ? 0 : collectible - found.length;
+    count.textContent = wanted ? `${found.length} found` : `${found.length} of ${collectible} ${mine ? "cards" : "unlocked"}`;
     grid.replaceChildren(
-      ...found.map((def) => {
-        const owned = cards[def.id];
-        const node = cardButton(def, owned?.active ?? DEFAULT_VARIANT, () => openCard(game, def));
-        if (!owned) {
-          node.classList.add("unowned");
-          node.setAttribute("aria-label", `${node.getAttribute("aria-label")} Not owned.`);
-        }
-        return el("li", "", node);
+      ...found.map((def) => el("li", "", cardButton(def, cards[def.id].active, () => openCard(game, def)))),
+      ...Array.from({ length: faceDown }, () => {
+        const item = el("li", "", el("span", "mini back"));
+        // The count above already says how many there are.
+        item.setAttribute("aria-hidden", "true");
+        return item;
       }),
     );
-    if (!found.length)
-      grid.append(el("li", "empty", wanted ? "No card by that name." : "No cards yet. Your story and the daily pack bring the first ones."));
+    if (!found.length && !faceDown)
+      grid.append(el("li", "empty", wanted ? "You have no card by that name." : "No cards yet. Your story and the daily pack bring the first ones."));
   };
   search.addEventListener("input", () => {
     draw();

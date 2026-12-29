@@ -90,14 +90,15 @@ function features({ player }: Home, actions: HomeActions): HTMLElement {
     return node;
   };
   const owned = COLLECTIBLE.filter((def) => player.cards[def.id]).map((def) => ({ def }));
-  const missing = COLLECTIBLE.filter((def) => !player.cards[def.id]).map((def) => ({ def }));
+  // Cards not unlocked yet stay face down.
+  const missing = COLLECTIBLE.filter((def) => !player.cards[def.id]).map(back);
 
   tile("daily", "Daily pack", DAILY[player.daily], [back(), back(), back()], player.daily === "ready" ? "ready-now" : "").disabled =
     player.daily !== "ready";
   tile("shop", "Shop", `Cards from ${SHOP_CARD_PRICE} gold`, [back()]);
   tile("collection", "Collection", `${player.owned} owned`, pictures(owned.slice(-3)));
   tile("deck", "Deck", player.borrowed ? "Not full yet" : "Choose your cards", pictures(player.deck));
-  tile("cards", "All cards", `${player.collectible} to find`, pictures([...missing, ...owned]));
+  tile("cards", "All cards", `${player.collectible} to find`, [...missing, ...pictures(owned)].slice(0, 3));
   return list;
 }
 

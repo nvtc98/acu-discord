@@ -620,8 +620,8 @@ h3 {
   }
 }
 
-.unowned .front {
-  filter: saturate(0.25) brightness(0.6);
+.grid .mini.back {
+  --mw: var(--cw);
 }
 .card-button[aria-pressed="true"] {
   --edge: var(--gold);
